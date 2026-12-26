@@ -1,21 +1,19 @@
-import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
-import { WebinarForm } from '../webinar-form';
-import { createWebinar } from '../actions';
+import type { Metadata } from 'next';
+import { WebinarForm } from '@/components/admin/webinar-form';
+import { PageHead } from '@/components/dashboard/page-head';
+import { requireAdmin } from '@/lib/auth/requireAdmin';
+import { getPricingConfig } from '@/lib/data/settings';
+import { isZoomConfigured } from '@/lib/integrations/zoom';
 
-export default function AdminWebinarNewPage(): React.ReactElement {
+export const metadata: Metadata = { title: 'New webinar' };
+
+export default async function NewWebinarPage(): Promise<React.ReactElement> {
+  await requireAdmin();
+  const { default_price: defaultPrice } = await getPricingConfig();
   return (
-    <div>
-      <Link
-        href="/admin/webinars"
-        className="inline-flex items-center gap-2 text-sm text-slate-600 hover:text-teal-600 mb-6"
-      >
-        <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
-        Back to Webinars
-      </Link>
-      <h1 className="font-serif text-3xl text-slate-900 mb-1">Add Webinar</h1>
-      <p className="text-slate-600 text-sm mb-8">Create a new webinar listing.</p>
-      <WebinarForm action={createWebinar} />
+    <div className="app-page">
+      <PageHead title="New webinar" back={{ href: '/admin/webinars', label: 'Webinars' }} />
+      <WebinarForm zoomReady={isZoomConfigured()} defaultPrice={defaultPrice} />
     </div>
   );
 }

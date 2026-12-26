@@ -1,23 +1,24 @@
 import type { Metadata } from 'next';
 import { ResetPasswordForm } from './reset-password-form';
 
-export const metadata: Metadata = {
-  title: 'Reset Password',
-  description: 'Reset your MedUni account password.',
-};
+export const metadata: Metadata = { title: 'Reset your password' };
 
-export default function ResetPasswordPage(): React.ReactElement {
+interface PageProps {
+  searchParams: Promise<{ error?: string }>;
+}
+
+export default async function ResetPasswordPage({ searchParams }: PageProps): Promise<React.ReactElement> {
+  const { error } = await searchParams;
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#f8f6f1] px-6 py-16">
-      <div className="w-full max-w-md">
-        <div className="mb-8 text-center">
-          <h1 className="font-serif text-3xl text-slate-900 mb-2">Reset Password</h1>
-          <p className="text-sm text-slate-600">
-            Enter your email address and we&apos;ll send you a link to reset your password.
-          </p>
-        </div>
-        <ResetPasswordForm />
-      </div>
-    </div>
+    <>
+      <h1>Reset your password</h1>
+      <p className="mu-lead">Tell us your email address and we will send you a link to choose a new one.</p>
+      {error ? (
+        <p role="alert" className="app-notice is-error">
+          That link has expired or has already been used. Ask for a new one below, and open it in this browser.
+        </p>
+      ) : null}
+      <ResetPasswordForm />
+    </>
   );
 }

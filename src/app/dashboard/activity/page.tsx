@@ -1,84 +1,68 @@
-import Link from 'next/link';
-import { Activity } from 'lucide-react';
-import { getUser } from '@/lib/auth/getUser';
-import { getRecentActivity, ACTIVITY_PAGE_SIZE } from '@/lib/data/dashboard';
-import { ActivityFeed } from '@/components/dashboard/activity-feed';
-import { EmptyState } from '@/components/dashboard/empty-state';
-import { Button } from '@/components/ui/button';
+import type { Metadata } from 'next';
+import { ActivityGrid } from '@/components/dashboard/activity-grid';
+import { ActivityList } from '@/components/dashboard/activity-feed';
+import { EmptyPanel } from '@/components/dashboard/empty-panel';
+import { PageHead } from '@/components/dashboard/page-head';
+import { LinkButton } from '@/components/marketing/link-button';
+import { requireUser } from '@/lib/auth/requireUser';
+import { ACTIVITY_PAGE_SIZE, getRecentActivity, type RecentActivityItem } from '@/lib/data/dashboard';
+import { getLearnerSnapshot } from '@/lib/data/learner';
+
+export const metadata: Metadata = { title: 'Activity' };
 
 interface ActivityPageProps {
   searchParams: Promise<{ page?: string }>;
 }
 
-export default async function DashboardActivityPage({
-  searchParams,
-}: ActivityPageProps): Promise<React.ReactElement> {
-  const user = await getUser();
-  if (!user) {
-    return (
-      <div className="px-6 lg:px-8 py-8">
-        <p className="text-slate-600">Sign in to see your activity.</p>
-      </div>
-    );
-  }
+function byDay(items: RecentActivityItem[]): [string, RecentActivityItem[]][] {
+  const days = new Map<string, RecentActivityItem[]>();
+  items.forEach((item) => {
+    const day = new Date(item.at).toLocaleDateString('en-GB', { timeZone: 'Europe/London', weekday: 'long', day: 'numeric', month: 'long' });
+    days.set(day, [...(days.get(day) ?? []), item]);
+  });
+  return [...days];
+}
 
-  const params = await searchParams;
+export default async function DashboardActivityPage({ searchParams }: ActivityPageProps): Promise<React.ReactElement> {
+  const [user, params] = await Promise.all([requireUser(), searchParams]);
   const page = Math.max(0, parseInt(params.page ?? '0', 10) || 0);
-  const offset = page * ACTIVITY_PAGE_SIZE;
-
-  const activities = await getRecentActivity(user.id, ACTIVITY_PAGE_SIZE, offset);
-  const hasMore = activities.length === ACTIVITY_PAGE_SIZE;
-  const hasPrevious = page > 0;
+  // Ask for one extra to know whether there is another page.
+  const [{ activity }, found] = await Promise.all([
+    getLearnerSnapshot(user.id),
+    getRecentActivity(user.id, ACTIVITY_PAGE_SIZE + 1, page * ACTIVITY_PAGE_SIZE),
+  ]);
+  const items = found.slice(0, ACTIVITY_PAGE_SIZE);
+  const pageHref = (to: number): string => (to === 0 ? '/dashboard/activity' : `/dashboard/activity?page=${to}`);
 
   return (
-    <div className="px-6 lg:px-8 py-8 max-w-[800px]">
-      <div className="mb-8">
-        <h1 className="font-serif text-3xl text-slate-900 mb-1">Activity</h1>
-        <p className="text-slate-600 text-sm">
-          Your learning activity, webinar purchases, and quiz results.
-        </p>
-      </div>
-
-      {activities.length === 0 && page === 0 ? (
-        <EmptyState
-          icon={Activity}
-          title="No activity yet"
-          description="Your learning activity, webinar purchases, and quiz results will appear here."
-          actionLabel="Back to Dashboard"
-          actionHref="/dashboard"
+    <div className="app-page">
+      <PageHead title="Activity" text="Everything you have finished, booked and been marked on." />
+      {items.length === 0 && page === 0 ? (
+        <EmptyPanel
+          icon="case"
+          title="Nothing here yet"
+          text="Finish a lesson, take a quiz or book a webinar, and it will show up here."
+          href="/dashboard/learning"
+          label="Start learning"
         />
       ) : (
-        <>
-          <div className="rounded-2xl border border-black/5 bg-white p-6">
-            <ActivityFeed activities={activities} className="space-y-4" />
+        <div className="app-history">
+          <ActivityGrid times={activity} />
+          <div>
+            {byDay(items).map(([day, entries]) => (
+              <section key={day}>
+                <h2>{day}</h2>
+                <ActivityList items={entries} />
+              </section>
+            ))}
+            {page > 0 || found.length > ACTIVITY_PAGE_SIZE ? (
+              <nav className="mu-actions" aria-label="Activity pages">
+                {page > 0 ? <LinkButton href={pageHref(page - 1)} label="Newer" variant="secondary" size="md" /> : null}
+                {found.length > ACTIVITY_PAGE_SIZE ? <LinkButton href={pageHref(page + 1)} label="Older" variant="secondary" size="md" /> : null}
+              </nav>
+            ) : null}
           </div>
-
-          {(hasPrevious || hasMore) && (
-            <div className="mt-6 flex items-center justify-between">
-              <div>
-                {hasPrevious && (
-                  <Button variant="outline" size="sm" asChild>
-                    <Link href={page === 1 ? '/dashboard/activity' : `/dashboard/activity?page=${page - 1}`}>
-                      Previous
-                    </Link>
-                  </Button>
-                )}
-              </div>
-              <div className="text-sm text-slate-500">
-                Page {page + 1}
-              </div>
-              <div>
-                {hasMore && (
-                  <Button variant="outline" size="sm" asChild>
-                    <Link href={`/dashboard/activity?page=${page + 1}`}>
-                      Next
-                    </Link>
-                  </Button>
-                )}
-              </div>
-            </div>
-          )}
-        </>
+        </div>
       )}
     </div>
   );

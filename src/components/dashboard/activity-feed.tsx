@@ -1,62 +1,26 @@
-'use client';
-
-import { RecentActivityList, type ActivityItem } from '@/components/dashboard/recent-activity-list';
-import { Check, CreditCard, Star } from 'lucide-react';
 import type { RecentActivityItem } from '@/lib/data/dashboard';
+import { AppIcon, type AppIconName } from './app-icon';
 
-function activityToItem(a: RecentActivityItem): ActivityItem {
-  const meta = a.meta;
-  switch (a.type) {
-    case 'lesson':
-      return {
-        icon: <Check className="h-4 w-4 text-green-500" strokeWidth={2} />,
-        iconBg: 'bg-green-50',
-        title: (
-          <>
-            <strong>Completed</strong> {a.title}
-          </>
-        ),
-        meta,
-      };
-    case 'webinar_purchase':
-      return {
-        icon: <CreditCard className="h-4 w-4 text-teal-500" strokeWidth={2} />,
-        iconBg: 'bg-teal-50',
-        title: (
-          <>
-            <strong>Purchased</strong> ticket for {a.title}
-          </>
-        ),
-        meta,
-      };
-    case 'quiz':
-    case 'content_quiz':
-      return {
-        icon: <Star className="h-4 w-4 text-indigo-500" strokeWidth={2} />,
-        iconBg: 'bg-indigo-50',
-        title: (
-          <>
-            <strong>Quiz</strong> {a.title}
-          </>
-        ),
-        meta,
-      };
-    default:
-      return {
-        icon: <Check className="h-4 w-4 text-slate-500" strokeWidth={2} />,
-        iconBg: 'bg-slate-100',
-        title: a.title,
-        meta,
-      };
-  }
-}
+const KIND: Record<RecentActivityItem['type'], { icon: AppIconName; verb: string }> = {
+  lesson: { icon: 'learning', verb: 'Finished' },
+  webinar_purchase: { icon: 'tickets', verb: 'Ticket for' },
+  quiz: { icon: 'quiz', verb: 'Quiz:' },
+  content_quiz: { icon: 'quiz', verb: 'Quiz:' },
+  case_quiz: { icon: 'case', verb: 'Case study:' },
+};
 
-interface ActivityFeedProps {
-  activities: RecentActivityItem[];
-  className?: string;
-}
-
-export function ActivityFeed({ activities, className }: ActivityFeedProps): React.ReactElement {
-  const items = activities.map(activityToItem);
-  return <RecentActivityList items={items} className={className} />;
+export function ActivityList({ items }: { items: RecentActivityItem[] }): React.ReactElement {
+  return (
+    <ul className="app-log">
+      {items.map((item) => (
+        <li key={`${item.type}-${item.at}-${item.title}`}>
+          <AppIcon name={KIND[item.type].icon} />
+          <span>
+            {KIND[item.type].verb} {item.title}
+            <small>{item.meta}</small>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
 }

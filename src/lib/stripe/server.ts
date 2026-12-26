@@ -94,7 +94,7 @@ export async function grantAccessAfterPaymentFromIntent(paymentIntentId: string)
     return { success: false, error: 'Invalid payment metadata.' };
   }
 
-  const webinar = await getWebinarBySlug(slug);
+  const webinar = await getWebinarBySlug(slug, true);
   if (!webinar) return { success: false, error: 'Webinar not found.' };
 
   const userId = paymentIntent.metadata?.user_id;

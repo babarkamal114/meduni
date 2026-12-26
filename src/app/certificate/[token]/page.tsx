@@ -1,10 +1,9 @@
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { getCertificateByShareToken } from '@/lib/data/learning';
 import { siteConfig } from '@/config/site';
+import { formatCertificateDate } from '@/lib/certificate/design';
 import { CertificateFrame } from '@/components/dashboard/certificate-frame';
-import { Button } from '@/components/ui/button';
 
 interface CertificatePublicPageProps {
   params: Promise<{ token: string }>;
@@ -13,16 +12,18 @@ interface CertificatePublicPageProps {
 export async function generateMetadata({ params }: CertificatePublicPageProps): Promise<Metadata> {
   const { token } = await params;
   const data = await getCertificateByShareToken(token);
-  if (!data) return { title: 'Certificate | ' + siteConfig.name };
+  if (!data) return { title: 'Certificate', robots: { index: false } };
 
-  const title = `${data.userName} – Certificate of Completion | ${siteConfig.name}`;
-  const description = `${data.userName} completed the module "${data.moduleTitle}" on ${siteConfig.name}. View certificate.`;
+  const title = `${data.userName}, ${data.moduleTitle} certificate`;
+  const description = `${data.userName} finished ${data.moduleTitle} with ${siteConfig.name}. See the certificate and check that it is genuine.`;
   const baseUrl = siteConfig.url.replace(/\/$/, '');
   const url = `${baseUrl}/certificate/${token}`;
 
   return {
     title,
     description,
+    // It holds someone's name, so it is for people with the link and not for search results.
+    robots: { index: false },
     openGraph: {
       title,
       description,
@@ -42,29 +43,31 @@ export default async function CertificatePublicPage({ params }: CertificatePubli
   const { token } = await params;
   const data = await getCertificateByShareToken(token);
   if (!data) notFound();
-
-  const verifyUrl = siteConfig.url.replace(/^https?:\/\//, '');
-
   return (
-    <div className="min-h-screen bg-slate-100">
-      <div className="mx-auto max-w-5xl px-6 py-8">
-        <div className="mb-6 flex flex-wrap items-center justify-center gap-3 sm:justify-between">
-          <p className="text-sm text-slate-600">
-            Certificate of completion · {siteConfig.name}
-          </p>
-          <Button asChild size="sm" variant="outline">
-            <Link href={siteConfig.url}>
-              View on {siteConfig.name}
-            </Link>
-          </Button>
+    <div className="certificate-public">
+      <h1>This certificate is genuine</h1>
+      <p>
+        {siteConfig.name} issued it to {data.userName} for finishing {data.moduleTitle}.
+      </p>
+      <CertificateFrame data={data} shareUrl={`${siteConfig.url.replace(/\/$/, '')}/certificate/${token}`} />
+      <dl>
+        <div>
+          <dt>Awarded to</dt>
+          <dd>{data.userName}</dd>
         </div>
-
-        <CertificateFrame data={data} verifyUrl={verifyUrl} siteName={siteConfig.name} />
-
-        <p className="mt-6 text-center text-xs text-slate-500">
-          Share this link on LinkedIn, Twitter, or your portfolio. Anyone with the link can view this certificate.
-        </p>
-      </div>
+        <div>
+          <dt>Module</dt>
+          <dd>{data.moduleTitle}</dd>
+        </div>
+        <div>
+          <dt>Completed</dt>
+          <dd>{formatCertificateDate(data.certifiedAt)}</dd>
+        </div>
+        <div>
+          <dt>Certificate number</dt>
+          <dd>{data.number}</dd>
+        </div>
+      </dl>
     </div>
   );
 }

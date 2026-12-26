@@ -1,140 +1,139 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, ArrowRight, Video } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { AppIcon } from '@/components/dashboard/app-icon';
 import { LessonCompleteButton } from '@/components/dashboard/lesson-complete-button';
-import { ModuleLessonQuiz } from '@/components/dashboard/module-lesson-quiz';
 import { LessonVideoPlayer } from '@/components/dashboard/learning/lesson-video-player';
-import { getLesson } from '@/lib/data/learning';
-import { getUser } from '@/lib/auth/getUser';
+import { ModuleLessonQuiz } from '@/components/dashboard/module-lesson-quiz';
+import { pulseGroups } from '@/components/dashboard/pulse-groups';
+import { PulseTrack } from '@/components/dashboard/pulse-track';
+import { RichText } from '@/components/dashboard/rich-text';
+import { LinkButton } from '@/components/marketing/link-button';
+import { requireUser } from '@/lib/auth/requireUser';
+import { getLessonById, getModulePassThreshold } from '@/lib/data/learning';
+import { findLesson, toPublicQuestions, type LearnerLesson, type LearnerModule, type LessonPlace } from '@/lib/data/learner';
 
 interface LessonPageProps {
   params: Promise<{ moduleId: string; lessonId: string }>;
 }
 
-export default async function LessonPage({
-  params,
-}: LessonPageProps): Promise<React.ReactElement> {
-  const { moduleId, lessonId } = await params;
-  const user = await getUser();
-  const data = await getLesson(moduleId, lessonId, user?.id ?? null);
+type Step = { module: LearnerModule; lesson: LearnerLesson };
+const hrefOf = ({ module, lesson }: Step): string => `/dashboard/learning/module/${module.slug}/lesson/${lesson.id}`;
 
-  if (!data) notFound();
+async function load(params: LessonPageProps['params']): Promise<{ place: LessonPlace; isAdmin: boolean } | null> {
+  const [{ lessonId }, user] = await Promise.all([params, requireUser()]);
+  const isAdmin = user.role === 'admin';
+  const place = (await findLesson(user.id, lessonId)) ?? (isAdmin ? await findLesson(user.id, lessonId, true) : null);
+  return place && { place, isAdmin };
+}
 
-  const { lesson, module: moduleData } = data;
-  const lessonIds = moduleData.lessons.map((l) => l.id);
-  const index = lessonIds.indexOf(lessonId);
-  const prevId = index > 0 ? lessonIds[index - 1] : null;
-  const nextId = index < lessonIds.length - 1 ? lessonIds[index + 1] : null;
-  const nextStepHref = nextId
-    ? `/dashboard/learning/module/${moduleId}/lesson/${nextId}`
-    : `/dashboard/learning/module/${moduleId}`;
-  const isQuiz = lesson.lessonType === 'quiz';
-  const passThresholdPercent = moduleData.passThresholdPercent ?? 80;
+export async function generateMetadata({ params }: LessonPageProps): Promise<Metadata> {
+  return { title: (await load(params))?.place.lesson.title ?? 'Lesson' };
+}
+
+export default async function LessonPage({ params }: LessonPageProps): Promise<React.ReactElement> {
+  const loaded = await load(params);
+  if (!loaded) notFound();
+  const { place, isAdmin } = loaded;
+  const { course, module: parent, lesson: current, previous, following, blockedBy } = place;
+  const courseHref = `/dashboard/learning/course/${course.slug}`;
+  const isShut = current.locked && !isAdmin;
+  // The content is only read once the lock has been checked.
+  const data = isShut ? null : await getLessonById(current.id);
+  if (!isShut && !data) notFound();
+  const next = following && { title: following.lesson.title, href: hrefOf(following), isQuiz: following.lesson.isQuiz };
 
   return (
-    <div className="px-6 lg:px-8 py-8 max-w-[900px]">
-      <div className="flex items-center justify-between gap-4 mb-6">
-        <Link
-          href={`/dashboard/learning/module/${moduleId}`}
-          className="inline-flex items-center gap-2 text-sm text-slate-600 hover:text-teal-600"
-        >
-          <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
-          Back to module
+    <div className="app-page app-lesson">
+      <aside>
+        <Link href={courseHref} className="app-back">
+          <AppIcon name="back" size={18} />
+          {course.title}
         </Link>
-      </div>
-      {isQuiz ? (
-        <ModuleLessonQuiz
-          lessonId={lessonId}
-          moduleSlug={moduleId}
-          title={lesson.title}
-          intro={lesson.body || undefined}
-          questions={lesson.questions ?? []}
-          passThresholdPercent={passThresholdPercent}
-          completed={lesson.completed}
-          nextStepHref={nextStepHref}
-        />
-      ) : (
-        <article className="mb-8">
-          <div className="flex items-center gap-2 text-xs text-slate-600 mb-2">
-            <span>{lesson.duration}</span>
-            {lesson.hasVideo && (
+        <details>
+          <summary>
+            {parent.title}, {parent.done} of {parent.total} finished
+          </summary>
+        </details>
+        <div className="app-outline">
+          {course.modules.map((module) => (
+            <details key={module.id} open={module.id === parent.id || undefined}>
+              <summary>
+                {module.title}
+                <AppIcon name="down" size={16} />
+              </summary>
+              <ol>
+                {module.lessons.map((lesson, index) => (
+                  <li key={lesson.id}>
+                    <Link href={hrefOf({ module, lesson })} aria-current={lesson.id === current.id ? 'page' : undefined} className={lesson.locked ? 'is-locked' : ''}>
+                      <span aria-hidden="true">{lesson.done ? <AppIcon name="check" size={16} /> : lesson.locked ? <AppIcon name="lock" size={15} /> : index + 1}</span>
+                      <span>
+                        {lesson.title}
+                        <span className="mu-visually-hidden">{lesson.done ? ' (finished)' : lesson.locked ? ' (locked)' : ''}</span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ol>
+            </details>
+          ))}
+        </div>
+      </aside>
+
+      <article>
+        <PulseTrack key={`${current.id}${current.done}`} groups={pulseGroups(course)} currentId={current.id} justDone={current.done ? current.id : undefined} />
+        {!data ? (
+          <section className="lesson-shut">
+            <AppIcon name="lock" size={44} />
+            <h1>{current.title}</h1>
+            <p>
+              This opens once you finish {blockedBy ? `“${blockedBy.lesson.title}”` : 'the lesson before it'}
+              {blockedBy && blockedBy.module.id !== parent.id ? ` in ${blockedBy.module.title}` : ''}.
+            </p>
+            <LinkButton href={blockedBy ? hrefOf(blockedBy) : courseHref} label={blockedBy?.lesson.isQuiz ? 'Go to that quiz' : 'Go to that lesson'} />
+          </section>
+        ) : (
+          <>
+            {current.locked ? <p className="app-notice">You can see this because you are an admin. For learners it is locked until they finish “{blockedBy?.lesson.title}”.</p> : null}
+            {current.isQuiz ? (
+              <ModuleLessonQuiz
+                key={current.id}
+                lessonId={current.id}
+                title={current.title}
+                intro={data.lesson.body || undefined}
+                questions={toPublicQuestions(data.lesson.questions)}
+                passThresholdPercent={await getModulePassThreshold(parent.id)}
+                completed={current.done}
+                next={next}
+                courseHref={courseHref}
+              />
+            ) : (
               <>
-                <span>·</span>
-                <span className="flex items-center gap-1">
-                  <Video className="h-3.5 w-3.5" strokeWidth={1.5} />
-                  {lesson.videoDuration} video
-                </span>
+                <h1>{current.title}</h1>
+                <p className="app-meta">
+                  {[
+                    parent.title,
+                    current.duration !== 'TBA' && current.duration,
+                    data.lesson.hasVideo && data.lesson.videoDuration && `${data.lesson.videoDuration} video`,
+                  ]
+                    .filter(Boolean)
+                    .join(', ')}
+                </p>
+                {data.lesson.videoUrl ? (
+                  <LessonVideoPlayer key={current.id} url={data.lesson.videoUrl} storageId={current.id} />
+                ) : data.lesson.hasVideo ? (
+                  <p className="app-notice">The video for this lesson is not ready yet. You can read the notes below.</p>
+                ) : null}
+                <RichText text={data.lesson.body} />
+                <footer className="app-lesson-end">
+                  <LessonCompleteButton key={current.id} lessonId={current.id} completed={current.done} next={next} courseHref={courseHref} />
+                  {previous ? <Link href={hrefOf(previous)}>Previous lesson</Link> : null}
+                </footer>
               </>
             )}
-          </div>
-          <h1 className="font-serif text-2xl text-slate-900 mb-6">
-            {lesson.title}
-          </h1>
-          {lesson.hasVideo && lesson.videoUrl ? (
-            <LessonVideoPlayer url={lesson.videoUrl} />
-          ) : null}
-          {lesson.hasVideo && !lesson.videoUrl ? (
-            <div className="rounded-xl bg-slate-100 aspect-video flex items-center justify-center mb-6 border border-black/5">
-              <div className="text-center text-slate-500 text-sm">
-                Video link is missing for this lesson.
-              </div>
-            </div>
-          ) : null}
-          <div className="prose prose-slate prose-sm max-w-none text-slate-700">
-            <p className="whitespace-pre-line">{lesson.body}</p>
-          </div>
-          {user && (
-            <div className="mt-6 pt-6 border-t border-black/5">
-              <LessonCompleteButton
-                lessonId={lessonId}
-                moduleSlug={moduleId}
-                completed={lesson.completed}
-              />
-            </div>
-          )}
-        </article>
-      )}
-      <nav className="flex items-center justify-between pt-6 border-t border-black/5">
-        <div className="w-28">
-          {prevId ? (
-            <Button asChild variant="outline" size="sm">
-              <Link
-                href={`/dashboard/learning/module/${moduleId}/lesson/${prevId}`}
-                className="inline-flex items-center gap-2"
-              >
-                <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
-                Previous
-              </Link>
-            </Button>
-          ) : null}
-        </div>
-        <Link
-          href={`/dashboard/learning/module/${moduleId}`}
-          className="text-sm text-slate-600 hover:text-teal-600"
-        >
-          Module overview
-        </Link>
-        <div className="w-28 flex justify-end">
-          {nextId ? (
-            <Button asChild size="sm">
-              <Link
-                href={`/dashboard/learning/module/${moduleId}/lesson/${nextId}`}
-                className="inline-flex items-center gap-2"
-              >
-                Next
-                <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
-              </Link>
-            </Button>
-          ) : (
-            <Button asChild size="sm" variant="secondary">
-              <Link href={`/dashboard/learning/module/${moduleId}`}>
-                Finish
-              </Link>
-            </Button>
-          )}
-        </div>
-      </nav>
+          </>
+        )}
+      </article>
     </div>
   );
 }

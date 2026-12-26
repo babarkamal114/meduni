@@ -14,6 +14,15 @@ export async function getNotifications(): Promise<NotificationWithRead[]> {
   return getWeeklyNotificationsForUser(user.id);
 }
 
+export async function markAllNotificationsRead(): Promise<{ error?: string }> {
+  const user = await getUser();
+  if (!user?.id) return { error: 'Unauthorized' };
+  const unread = (await getWeeklyNotificationsForUser(user.id)).filter((item) => !item.read_at);
+  const results = await Promise.all(unread.map((item) => markReadDb(user.id, item.id)));
+  const failed = results.find((result) => result.error);
+  return failed?.error ? { error: failed.error } : {};
+}
+
 export async function markNotificationRead(notificationId: string): Promise<{ error?: string }> {
   const user = await getUser();
   if (!user?.id) return { error: 'Unauthorized' };

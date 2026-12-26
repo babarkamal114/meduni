@@ -1,32 +1,44 @@
-import Link from 'next/link';
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
-import { getModuleById } from '@/lib/data/learning';
-import { LessonForm } from '../../../../lesson-form';
-import { updateLesson } from '../../../../../actions';
+import { LessonForm } from '@/components/admin/lesson-form';
+import { LessonMenu } from '@/components/admin/lesson-menu';
+import { LessonOutline } from '@/components/admin/lesson-outline';
+import { PublishPanel } from '@/components/admin/publish-panel';
+import { PageHead } from '@/components/dashboard/page-head';
+import { countEmailRecipients, getAdminCourse, getAdminModule, getAnnouncedAt } from '@/lib/data/admin';
+import { getLessonById } from '@/lib/data/learning';
 
-interface EditLessonPageProps {
-  params: Promise<{ id: string; lessonId: string }>;
-}
+export const metadata: Metadata = { title: 'Edit lesson' };
 
-export default async function AdminLessonEditPage({ params }: EditLessonPageProps): Promise<React.ReactElement> {
-  const { id: moduleId, lessonId } = await params;
-  const moduleData = await getModuleById(moduleId);
-  const lesson = moduleData?.lessons.find((l) => l.id === lessonId);
-  if (!moduleData || !lesson) notFound();
-
+export default async function EditLessonPage({ params }: { params: Promise<{ id: string; lessonId: string }> }): Promise<React.ReactElement> {
+  const { id, lessonId } = await params;
+  const [parent, data] = await Promise.all([getAdminModule(id), getLessonById(lessonId)]);
+  const summary = parent?.lessons.find((lesson) => lesson.id === lessonId);
+  if (!parent || !data || !summary) notFound();
+  const course = parent.courseId ? await getAdminCourse(parent.courseId) : null;
+  const hiddenBy = [parent, course].find((item) => item?.isDraft)?.title;
+  const back = `/admin/learning/modules/${id}/edit`;
+  const viewHref = `/dashboard/learning/module/${parent.slug}/lesson/${lessonId}`;
+  const [announcedAt, emailCount] = await Promise.all([getAnnouncedAt(lessonId, viewHref), countEmailRecipients()]);
   return (
-    <div>
-      <Link
-        href={`/admin/learning/modules/${moduleId}/lessons`}
-        className="inline-flex items-center gap-2 text-sm text-slate-600 hover:text-teal-600 mb-6"
-      >
-        <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
-        Back to Lessons
-      </Link>
-      <h1 className="font-serif text-3xl text-slate-900 mb-1">Edit Lesson</h1>
-      <p className="text-slate-600 text-sm mb-8">{lesson.title}</p>
-      <LessonForm moduleId={moduleId} action={updateLesson} initialValues={lesson} />
+    <div className="app-page">
+      <PageHead title={data.lesson.title} back={{ href: back, label: parent.title }}>
+        <LessonMenu module={{ id, slug: parent.slug }} lesson={summary} afterDelete={back} />
+      </PageHead>
+      <LessonForm key={lessonId} moduleId={id} lesson={data.lesson}>
+        <PublishPanel
+          kind="lesson"
+          id={lessonId}
+          title={data.lesson.title}
+          isDraft={summary.isDraft}
+          viewHref={viewHref}
+          issues={summary.issues}
+          announcedAt={announcedAt}
+          emailCount={emailCount}
+          parentDraft={hiddenBy}
+        />
+        <LessonOutline module={parent} current={lessonId} />
+      </LessonForm>
     </div>
   );
 }

@@ -1,12 +1,14 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { createServerClient } from '@/lib/supabase/server';
 import { getUser } from '@/lib/auth/getUser';
+import { newPasswordSchema, personNameSchema } from '@/lib/validations/auth';
 import { updateEmailPreferences as updatePrefsDb } from '@/lib/data/email-preferences';
 
 const updateProfileSchema = z.object({
-  full_name: z.string().min(2, 'Name must be at least 2 characters').max(100),
+  full_name: personNameSchema,
 });
 
 export async function updateProfile(
@@ -30,6 +32,24 @@ export async function updateProfile(
     .eq('id', user.id);
 
   if (error) return { success: false, error: error.message };
+  revalidatePath('/dashboard', 'layout');
+  return { success: true };
+}
+
+export async function changePassword(
+  current: string,
+  next: string
+): Promise<{ success: boolean; field?: 'current' | 'next'; error?: string }> {
+  const user = await getUser();
+  if (!user) return { success: false, error: 'Your session has ended. Sign in again.' };
+  const parsed = newPasswordSchema.safeParse(next);
+  if (!parsed.success) return { success: false, field: 'next', error: parsed.error.issues[0].message };
+
+  const supabase = await createServerClient();
+  const { error: wrong } = await supabase.auth.signInWithPassword({ email: user.email, password: current });
+  if (wrong) return { success: false, field: 'current', error: 'That is not your current password.' };
+  const { error } = await supabase.auth.updateUser({ password: parsed.data });
+  if (error) return { success: false, field: 'next', error: error.message };
   return { success: true };
 }
 

@@ -2,7 +2,7 @@ import { Section, Text, Link } from '@react-email/components';
 import { EmailLayout } from './components/email-layout';
 import { siteConfig } from '@/config/site';
 
-type ContentType = 'webinar' | 'module' | 'lesson' | 'content' | 'case study';
+type ContentType = 'webinar' | 'course' | 'module' | 'lesson' | 'content' | 'case study';
 
 interface MarketingNotificationEmailProps {
   recipientName: string;
@@ -16,6 +16,7 @@ interface MarketingNotificationEmailProps {
 
 const COPY_MAP: Record<ContentType, string> = {
   webinar: 'A new webinar has been added',
+  course: 'A new course is available',
   module: 'A new learning module is available',
   lesson: 'A new lesson has been published',
   content: 'New learning content is available',

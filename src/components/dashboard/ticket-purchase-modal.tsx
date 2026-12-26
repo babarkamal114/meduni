@@ -9,12 +9,16 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { User, Calendar, Clock, Check, CreditCard } from 'lucide-react';
-import { loadStripe } from '@stripe/stripe-js';
+import type { Stripe } from '@stripe/stripe-js';
+// The "pure" build waits until it is called, so Stripe never loads for someone who is only browsing.
+import { loadStripe } from '@stripe/stripe-js/pure';
+import Link from 'next/link';
 import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import {
   createWebinarPaymentIntentAction,
   grantAccessAfterPayment,
 } from '@/app/dashboard/webinars/actions';
+import { formatLength, formatPrice } from '@/components/marketing/webinar-format';
 import { purchaseWebinarTicket } from '@/app/dashboard/webinars/actions';
 
 export type WebinarType = 'live' | 'upcoming' | 'recorded';
@@ -51,10 +55,9 @@ const publishableKey =
   typeof window !== 'undefined'
     ? process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim()
     : '';
-const stripePromise =
-  publishableKey && isValidStripePublishableKey(publishableKey)
-    ? loadStripe(publishableKey)
-    : null;
+const stripeConfigured = Boolean(publishableKey && isValidStripePublishableKey(publishableKey));
+let stripePromise: Promise<Stripe | null> | undefined;
+const getStripe = (): Promise<Stripe | null> => (stripePromise ??= loadStripe(publishableKey ?? ''));
 
 function getPaymentIntentIdFromClientSecret(clientSecret: string): string | null {
   if (!clientSecret.includes('_secret_')) return null;
@@ -125,7 +128,7 @@ function PaymentForm({
       />
       <Button
         type="submit"
-        className="w-full justify-center py-3.5 text-base"
+        className="h-12 w-full justify-center rounded-full bg-[#0b7a71] text-base hover:bg-[#0b4f4b]"
         disabled={!stripe || processing}
       >
         {processing ? (
@@ -150,10 +153,10 @@ function PaymentForm({
                 d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
               />
             </svg>
-            Processing…
+            Processing
           </>
         ) : (
-          'Purchase'
+          'Pay now'
         )}
       </Button>
     </form>
@@ -187,10 +190,11 @@ export function TicketPurchaseModal({
   );
 
   useEffect(() => {
-    if (!open || !webinarSlug || !stripePromise) return;
+    if (!open || !webinarSlug || !stripeConfigured) return;
     const pk = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim();
     if (!pk || !isValidStripePublishableKey(pk)) {
-      setIntentError('Payment is not configured. Add valid Stripe keys (pk_test_... or pk_live_...) to enable purchases.');
+      console.error('[tickets] Stripe publishable key is missing or invalid');
+      setIntentError('unavailable');
       setState('ready');
       return;
     }
@@ -198,6 +202,7 @@ export function TicketPurchaseModal({
     setIntentError(null);
     createWebinarPaymentIntentAction(webinarSlug).then((result) => {
       if ('error' in result) {
+        console.error('[tickets] Payment could not start:', result.error);
         setIntentError(result.error);
         setState('ready');
       } else {
@@ -253,8 +258,7 @@ export function TicketPurchaseModal({
   }, [webinarSlug, onPurchase, onSuccess, handleOpenChange]);
 
   const isRecorded = data?.type === 'recorded';
-  const ctaLabel = isRecorded ? 'Buy & Watch Now' : 'Purchase Ticket';
-  const stripeConfigured = Boolean(stripePromise);
+  const ctaLabel = isRecorded ? 'Buy the replay' : 'Get ticket';
   const useStripeFlow = Boolean(
     webinarSlug && stripeConfigured &&
       (clientSecret || intentError || state === 'loading')
@@ -264,9 +268,9 @@ export function TicketPurchaseModal({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-[480px] rounded-3xl p-8 max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-h-[90vh] max-w-[480px] overflow-y-auto rounded-sm border-[#b9cbc9] bg-white p-6 text-[#0c2b2c] [font-family:Mona_Sans_Variable,system-ui,sans-serif] sm:p-8">
         <DialogHeader className="mb-6">
-          <DialogTitle className="font-serif text-2xl text-slate-900">
+          <DialogTitle className="pr-6 text-2xl font-normal leading-tight tracking-tight text-[#0c2b2c]">
             {data?.title ?? 'Webinar'}
           </DialogTitle>
         </DialogHeader>
@@ -274,44 +278,47 @@ export function TicketPurchaseModal({
           <>
             <div className="space-y-4 mb-6">
               <div className="flex items-center gap-3">
-                <User className="h-4 w-4 text-slate-600 shrink-0" strokeWidth={1.5} />
-                <span className="text-sm text-slate-600">{data.expert}</span>
+                <User className="h-4 w-4 text-[#48605f] shrink-0" strokeWidth={1.5} />
+                <span className="text-sm text-[#48605f]">{data.expert}</span>
               </div>
               <div className="flex items-center gap-3">
-                <Calendar className="h-4 w-4 text-slate-600 shrink-0" strokeWidth={1.5} />
-                <span className="text-sm text-slate-600">{data.date}</span>
+                <Calendar className="h-4 w-4 text-[#48605f] shrink-0" strokeWidth={1.5} />
+                <span className="text-sm text-[#48605f]">{data.date}</span>
               </div>
               <div className="flex items-center gap-3">
-                <Clock className="h-4 w-4 text-slate-600 shrink-0" strokeWidth={1.5} />
-                <span className="text-sm text-slate-600">{data.duration}</span>
+                <Clock className="h-4 w-4 text-[#48605f] shrink-0" strokeWidth={1.5} />
+                <span className="text-sm text-[#48605f]">{formatLength(data.duration)}</span>
               </div>
             </div>
-            <div className="rounded-xl bg-slate-50 p-4 mb-6">
+            <div className="border-y border-[#b9cbc9] py-4 mb-6">
               <div className="flex items-center justify-between">
-                <span className="text-sm text-slate-500">Total</span>
-                <span className="font-serif text-2xl text-teal-600">
-                  {data.price.startsWith('£') ? data.price : `£${data.price}`}
+                <span className="text-sm text-[#48605f]">Total</span>
+                <span className="text-2xl font-light text-[#0c2b2c]">
+                  {formatPrice(data.price)}
                 </span>
               </div>
             </div>
 
-            {intentError && (
-              <p className="text-sm text-amber-700 bg-amber-50 rounded-lg p-3 mb-4">
-                {intentError}
-              </p>
-            )}
+            <p className="mb-6 text-sm text-[#48605f]">
+              By paying you agree to our{' '}
+              <Link href="/terms" target="_blank" className="underline underline-offset-2">
+                terms
+              </Link>
+              , which explain refunds and your right to cancel.
+            </p>
+
             {errorMessage && (
               <p className="text-sm text-red-600 mb-3">{errorMessage}</p>
             )}
 
             {showPaymentForm && clientSecret && webinarSlug ? (
               <Elements
-                stripe={stripePromise!}
+                stripe={getStripe()}
                 options={{
                   clientSecret,
                   appearance: {
                     theme: 'stripe',
-                    variables: { borderRadius: '12px' },
+                    variables: { borderRadius: '2px', colorPrimary: '#0b7a71', colorText: '#0c2b2c' },
                   },
                 }}
               >
@@ -344,19 +351,15 @@ export function TicketPurchaseModal({
                     d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
                   />
                 </svg>
-                <p className="text-sm text-slate-600">Preparing payment form…</p>
+                <p className="text-sm text-[#48605f]">Preparing payment form…</p>
               </div>
             ) : useStripeFlow && intentError ? (
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 space-y-2">
-                <p className="text-sm font-medium text-slate-700">Card form not shown</p>
-                <p className="text-sm text-slate-600">
-                  The Stripe payment form (card number, expiry, CVC) only appears when valid API keys are set.
-                  Add <code className="text-xs bg-slate-200 px-1 rounded">NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY</code> and <code className="text-xs bg-slate-200 px-1 rounded">STRIPE_SECRET_KEY</code> to <code className="text-xs bg-slate-200 px-1 rounded">.env.local</code> (e.g. <code className="text-xs bg-slate-200 px-1 rounded">pk_test_...</code> and <code className="text-xs bg-slate-200 px-1 rounded">sk_test_...</code> from the Stripe Dashboard).
-                </p>
-              </div>
+              <p className="rounded-sm border border-[#b9cbc9] bg-[#eef4f3] p-4 text-sm">
+                Card payments are not available right now. Nothing has been charged. Please try again later.
+              </p>
             ) : showFallbackButton || !useStripeFlow ? (
               <Button
-                className={`w-full justify-center py-3.5 text-base ${state === 'success' ? 'bg-teal-600 hover:bg-teal-600' : ''}`}
+                className={`h-12 w-full justify-center rounded-full bg-[#0b7a71] text-base hover:bg-[#0b4f4b] ${state === 'success' ? 'bg-[#0b7a71] hover:bg-[#0b7a71]' : ''}`}
                 onClick={handleLegacyPurchase}
                 disabled={state === 'loading'}
               >
@@ -400,22 +403,22 @@ export function TicketPurchaseModal({
                         d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
                       />
                     </svg>
-                    Processing...
+                    Processing
                   </>
                 )}
                 {state === 'success' && (
                   <>
                     <Check className="mr-2 h-5 w-5" strokeWidth={2} />
-                    Ticket Confirmed!
+                    Ticket confirmed
                   </>
                 )}
                 {state === 'error' && <>Try again</>}
               </Button>
             ) : null}
 
-            <p className="text-center text-xs text-slate-600 mt-3 flex items-center justify-center gap-1">
+            <p className="text-center text-xs text-[#48605f] mt-3 flex items-center justify-center gap-1">
               <CreditCard className="h-3.5 w-3.5" strokeWidth={1.5} />
-              Secure payment powered by Stripe. Instant Zoom link delivery.
+              Payment is handled securely by Stripe.
             </p>
           </>
         )}

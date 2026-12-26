@@ -1,12 +1,12 @@
 import { siteConfig } from '@/config/site';
+import { greetingName } from '@/lib/auth/names';
 
 export interface WelcomeEmailParams {
   fullName: string | null;
-  email: string;
 }
 
-export function getWelcomeEmailHtml({ fullName, email }: WelcomeEmailParams): string {
-  const name = fullName?.trim() || email.split('@')[0] || 'there';
+export function getWelcomeEmailHtml({ fullName }: WelcomeEmailParams): string {
+  const name = greetingName(fullName);
   const appUrl = siteConfig.url;
 
   return `

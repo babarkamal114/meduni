@@ -1,15 +1,28 @@
 import { z } from 'zod';
 import type { ZodError } from 'zod';
+import { isPersonName } from '@/lib/auth/names';
 
 export const signInSchema = z.object({
   email: z.string().min(1, 'Email is required').email('Please enter a valid email address'),
-  password: z.string().min(6, 'Password must be at least 6 characters'),
+  password: z.string().min(1, 'Password is required'),
 });
+
+export const newPasswordSchema = z
+  .string()
+  .min(8, 'Use at least 8 characters')
+  .max(72, 'Use 72 characters or fewer');
+
+export const personNameSchema = z
+  .string()
+  .trim()
+  .min(2, 'Enter your full name')
+  .max(80, 'Keep your name under 80 characters')
+  .refine(isPersonName, 'Use letters only, as your name should appear on a certificate');
 
 export const signUpSchema = z.object({
   email: z.string().min(1, 'Email is required').email('Please enter a valid email address'),
-  password: z.string().min(6, 'Password must be at least 6 characters').max(72, 'Password is too long'),
-  full_name: z.string().min(2, 'Name must be at least 2 characters').max(200, 'Name is too long').optional(),
+  password: newPasswordSchema,
+  full_name: personNameSchema,
 });
 
 export type SignInInput = z.infer<typeof signInSchema>;

@@ -1,7 +1,9 @@
-import { randomBytes } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
+import { cache } from 'react';
 import type { Database } from '@/types/database';
 import type { Json } from '@/types/database';
-import { createServerClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { getDraftIds, isHidden } from '@/lib/data/drafts';
 
 export type LearningCardType = 'Module' | 'Case Study';
 
@@ -47,16 +49,26 @@ export interface CaseStudyStep {
   id: string;
   title: string;
   narrative: string;
+  imageUrl?: string;
+  imageAlt?: string;
   choices: { id: string; label: string; nextStepId: string; correct?: boolean }[];
 }
+
+export type CaseStudyDifficulty = 'beginner' | 'intermediate' | 'advanced';
 
 export interface CaseStudyItem {
   id: string;
   slug: string;
   title: string;
   description: string;
+  coverImageUrl?: string;
+  estimatedTime?: string;
+  difficulty: CaseStudyDifficulty;
+  specialty?: string;
   steps: CaseStudyStep[];
-  outcome: { title: string; body: string };
+  outcome: { title: string; body: string; imageUrl?: string };
+  questions?: QuizQuestion[];
+  passThresholdPercent: number;
 }
 
 export type ContentType = 'pdf' | 'quiz' | 'video';
@@ -76,6 +88,8 @@ export interface QuizQuestion {
   id: string;
   question: string;
   options: { id: string; label: string; correct: boolean }[];
+  /** Shown to learners once they have passed. */
+  explanation?: string;
 }
 
 export interface ContentQuizItem extends ContentItem {
@@ -90,7 +104,7 @@ type LearningCaseStudyStepsRow = Database['public']['Tables']['learning_case_stu
 type LearningCaseStudyChoicesRow = Database['public']['Tables']['learning_case_study_choices']['Row'];
 type LearningContentItemsRow = Database['public']['Tables']['learning_content_items']['Row'];
 
-type QuizQuestionRaw = { id?: string; question?: string; options?: { id?: string; label?: string; correct?: boolean }[] };
+type QuizQuestionRaw = { id?: string; question?: string; explanation?: string; options?: { id?: string; label?: string; correct?: boolean }[] };
 
 function parseQuizQuestions(quizQuestions: Json | null): QuizQuestion[] | undefined {
   if (!quizQuestions) return undefined;
@@ -100,6 +114,7 @@ function parseQuizQuestions(quizQuestions: Json | null): QuizQuestion[] | undefi
   return list.map((q, i) => ({
     id: q.id ?? `q${i}`,
     question: q.question ?? '',
+    explanation: q.explanation || undefined,
     options: (q.options ?? []).map((o, j) => ({
       id: o.id ?? `o${j}`,
       label: o.label ?? '',
@@ -126,16 +141,17 @@ function lessonRowToItem(row: LearningLessonsRow, completed: boolean): LessonIte
 }
 
 export async function getModules(): Promise<{ id: string; slug: string; title: string; description: string; lesson_count: number }[]> {
-  const supabase = await createServerClient();
+  const supabase = createAdminClient();
   const { data: modules, error: modError } = await supabase
     .from('learning_modules')
     .select('id, slug, title, description, sort_order')
     .order('sort_order', { ascending: true });
 
   if (modError || !modules?.length) return [];
+  const drafts = await getDraftIds();
 
   const withCount = await Promise.all(
-    (modules as LearningModulesRow[]).map(async (mod) => {
+    (modules as LearningModulesRow[]).filter((mod) => !drafts.has(mod.id)).map(async (mod) => {
       const { count } = await supabase
         .from('learning_lessons')
         .select('*', { count: 'exact', head: true })
@@ -153,7 +169,7 @@ export async function getModules(): Promise<{ id: string; slug: string; title: s
 }
 
 export async function getCompletedLessonIds(userId: string): Promise<Set<string>> {
-  const supabase = await createServerClient();
+  const supabase = createAdminClient();
   const { data } = await supabase
     .from('user_lesson_completions')
     .select('lesson_id')
@@ -164,7 +180,7 @@ export async function getCompletedLessonIds(userId: string): Promise<Set<string>
 }
 
 export async function getModuleBySlug(slug: string, userId?: string | null): Promise<ModuleItem | null> {
-  const supabase = await createServerClient();
+  const supabase = createAdminClient();
   const { data: mod, error: modError } = await supabase
     .from('learning_modules')
     .select('*')
@@ -172,6 +188,7 @@ export async function getModuleBySlug(slug: string, userId?: string | null): Pro
     .single();
 
   if (modError || !mod) return null;
+  if (await isHidden((mod as LearningModulesRow).id)) return null;
 
   const { data: lessons, error: lessError } = await supabase
     .from('learning_lessons')
@@ -182,9 +199,10 @@ export async function getModuleBySlug(slug: string, userId?: string | null): Pro
   if (lessError) return null;
 
   const completedSet = userId ? await getCompletedLessonIds(userId) : new Set<string>();
-  const lessonItems = (lessons as LearningLessonsRow[]).map((l) =>
-    lessonRowToItem(l, completedSet.has(l.id))
-  );
+  const drafts = await getDraftIds();
+  const lessonItems = (lessons as LearningLessonsRow[])
+    .filter((l) => !drafts.has(l.id))
+    .map((l) => lessonRowToItem(l, completedSet.has(l.id)));
   const completedCount = lessonItems.filter((l) => l.completed).length;
   const total = lessonItems.length;
   const progress = total > 0 ? Math.round((completedCount / total) * 100) : 0;
@@ -203,7 +221,7 @@ export async function getModuleBySlug(slug: string, userId?: string | null): Pro
 }
 
 export async function getModuleById(id: string, userId?: string | null): Promise<ModuleItem | null> {
-  const supabase = await createServerClient();
+  const supabase = createAdminClient();
   const { data: mod, error: modError } = await supabase
     .from('learning_modules')
     .select('*')
@@ -215,7 +233,7 @@ export async function getModuleById(id: string, userId?: string | null): Promise
 }
 
 export async function getLessonById(lessonId: string, userId?: string | null): Promise<{ lesson: LessonItem; module: { id: string; slug: string; title: string } } | null> {
-  const supabase = await createServerClient();
+  const supabase = createAdminClient();
   const { data: lesson, error: lessError } = await supabase
     .from('learning_lessons')
     .select('*')
@@ -244,30 +262,35 @@ export async function getLesson(moduleSlug: string, lessonId: string, userId?: s
   const moduleData = await getModuleBySlug(moduleSlug, userId);
   if (!moduleData) return null;
   const lesson = moduleData.lessons.find((l) => l.id === lessonId);
-  if (!lesson) return null;
-  return { lesson, module: moduleData };
+  if (lesson) return { lesson, module: moduleData };
+  // An admin previewing a lesson that is still a draft.
+  if (!(await getDraftIds()).has(lessonId) || (await isHidden(lessonId))) return null;
+  const draft = await getLessonById(lessonId, userId);
+  if (!draft || draft.module.id !== moduleData.id) return null;
+  return { lesson: draft.lesson, module: { ...moduleData, lessons: [...moduleData.lessons, draft.lesson] } };
 }
 
 export async function getCaseStudies(): Promise<{ id: string; slug: string; title: string; description: string }[]> {
-  const supabase = await createServerClient();
+  const supabase = createAdminClient();
   const { data, error } = await supabase
     .from('learning_case_studies')
     .select('id, slug, title, description')
     .order('sort_order', { ascending: true });
 
   if (error || !data) return [];
-  return data as { id: string; slug: string; title: string; description: string }[];
+  const drafts = await getDraftIds();
+  return (data as { id: string; slug: string; title: string; description: string }[]).filter((row) => !drafts.has(row.id));
 }
 
 export async function getCaseStudyById(id: string): Promise<CaseStudyItem | null> {
-  const supabase = await createServerClient();
+  const supabase = createAdminClient();
   const { data: cs, error: csError } = await supabase
     .from('learning_case_studies')
     .select('*')
     .eq('id', id)
     .single();
 
-  if (csError || !cs) return null;
+  if (csError || !cs || (await isHidden(id))) return null;
 
   const { data: steps, error: stepsError } = await supabase
     .from('learning_case_study_steps')
@@ -275,14 +298,26 @@ export async function getCaseStudyById(id: string): Promise<CaseStudyItem | null
     .eq('case_study_id', (cs as LearningCaseStudiesRow).id)
     .order('sort_order', { ascending: true });
 
-  if (stepsError) return null;
+  if (stepsError) {
+    console.error('[getCaseStudyById] steps query failed:', stepsError.message);
+  }
 
-  const stepIds = (steps as LearningCaseStudyStepsRow[]).map((s) => s.id);
-  const { data: choices } = await supabase
-    .from('learning_case_study_choices')
-    .select('*')
-    .in('step_id', stepIds.length ? stepIds : [''])
-    .order('sort_order', { ascending: true });
+  const stepRows = (steps ?? []) as LearningCaseStudyStepsRow[];
+  const stepIds = stepRows.map((s) => s.id);
+
+  let choices: LearningCaseStudyChoicesRow[] | null = [];
+  if (stepIds.length > 0) {
+    const { data, error: choicesError } = await supabase
+      .from('learning_case_study_choices')
+      .select('*')
+      .in('step_id', stepIds)
+      .order('sort_order', { ascending: true });
+    if (choicesError) {
+      console.error('[getCaseStudyById] choices query failed:', choicesError.message);
+    } else {
+      choices = data as LearningCaseStudyChoicesRow[];
+    }
+  }
 
   const choicesByStep = new Map<string, LearningCaseStudyChoicesRow[]>();
   (choices ?? []).forEach((c: LearningCaseStudyChoicesRow) => {
@@ -291,10 +326,12 @@ export async function getCaseStudyById(id: string): Promise<CaseStudyItem | null
     choicesByStep.set(c.step_id, list);
   });
 
-  const stepsWithChoices: CaseStudyStep[] = (steps as LearningCaseStudyStepsRow[]).map((s) => ({
+  const stepsWithChoices: CaseStudyStep[] = stepRows.map((s) => ({
     id: s.step_key,
     title: s.title,
     narrative: s.narrative ?? '',
+    imageUrl: s.image_url ?? undefined,
+    imageAlt: s.image_alt ?? undefined,
     choices: (choicesByStep.get(s.id) ?? []).map((c) => ({
       id: c.id,
       label: c.label,
@@ -304,21 +341,32 @@ export async function getCaseStudyById(id: string): Promise<CaseStudyItem | null
   }));
 
   const row = cs as LearningCaseStudiesRow;
+  const questions = parseQuizQuestions(row.quiz_questions ?? null);
+  const difficulty = row.difficulty === 'beginner' || row.difficulty === 'advanced'
+    ? row.difficulty
+    : 'intermediate';
   return {
     id: row.id,
     slug: row.slug,
     title: row.title,
     description: row.description ?? '',
+    coverImageUrl: row.cover_image_url ?? undefined,
+    estimatedTime: row.estimated_time ?? undefined,
+    difficulty,
+    specialty: row.specialty ?? undefined,
     steps: stepsWithChoices,
     outcome: {
       title: row.outcome_title ?? 'Complete',
       body: row.outcome_body ?? '',
+      imageUrl: row.outcome_image_url ?? undefined,
     },
+    questions,
+    passThresholdPercent: row.pass_threshold_percent ?? 80,
   };
 }
 
 export async function getCaseStudyBySlug(slug: string): Promise<CaseStudyItem | null> {
-  const supabase = await createServerClient();
+  const supabase = createAdminClient();
   const { data, error } = await supabase
     .from('learning_case_studies')
     .select('id')
@@ -330,25 +378,26 @@ export async function getCaseStudyBySlug(slug: string): Promise<CaseStudyItem | 
 }
 
 export async function getContentItems(): Promise<(ContentItem | ContentQuizItem)[]> {
-  const supabase = await createServerClient();
+  const supabase = createAdminClient();
   const { data, error } = await supabase
     .from('learning_content_items')
     .select('*')
     .order('sort_order', { ascending: true });
 
   if (error || !data) return [];
-  return (data as LearningContentItemsRow[]).map(contentRowToItem);
+  const drafts = await getDraftIds();
+  return (data as LearningContentItemsRow[]).filter((row) => !drafts.has(row.id)).map(contentRowToItem);
 }
 
 export async function getContentById(id: string): Promise<ContentItem | ContentQuizItem | null> {
-  const supabase = await createServerClient();
+  const supabase = createAdminClient();
   const { data, error } = await supabase
     .from('learning_content_items')
     .select('*')
     .eq('id', id)
     .single();
 
-  if (error || !data) return null;
+  if (error || !data || (await isHidden(id))) return null;
   return contentRowToItem(data as LearningContentItemsRow);
 }
 
@@ -367,6 +416,7 @@ function contentRowToItem(row: LearningContentItemsRow): ContentItem | ContentQu
     const questions = (row.quiz_questions as Json[]).map((q: any) => ({
       id: q.id ?? '',
       question: q.question ?? '',
+      explanation: q.explanation || undefined,
       options: (q.options ?? []).map((o: any) => ({
         id: o.id ?? '',
         label: o.label ?? '',
@@ -435,7 +485,7 @@ const CONTENT_QUIZ_PASS_PERCENT = 100;
 
 export async function getContentQuizPassedIds(userId: string | null): Promise<Set<string>> {
   if (!userId) return new Set();
-  const supabase = await createServerClient();
+  const supabase = createAdminClient();
   const { data } = await supabase
     .from('user_content_quiz_attempts')
     .select('content_item_id')
@@ -452,7 +502,7 @@ export async function recordContentQuizAttempt(
   scorePercent: number
 ): Promise<{ error: string | null }> {
   const passed = scorePercent >= CONTENT_QUIZ_PASS_PERCENT;
-  const supabase = await createServerClient();
+  const supabase = createAdminClient();
   const { error } = await (supabase as any).from('user_content_quiz_attempts').insert({
     user_id: userId,
     content_item_id: contentItemId,
@@ -464,8 +514,41 @@ export async function recordContentQuizAttempt(
   return { error: typeof msg === 'string' ? msg : null };
 }
 
+export async function getCaseStudyQuizPassed(userId: string | null, caseStudyId: string): Promise<boolean> {
+  if (!userId) return false;
+  const supabase = createAdminClient();
+  const { data, error } = await supabase
+    .from('user_case_study_quiz_attempts')
+    .select('id')
+    .eq('user_id', userId)
+    .eq('case_study_id', caseStudyId)
+    .eq('passed', true)
+    .limit(1);
+  if (error) return false;
+  return (data?.length ?? 0) > 0;
+}
+
+export async function recordCaseStudyQuizAttempt(
+  userId: string,
+  caseStudyId: string,
+  scorePercent: number,
+  passThresholdPercent: number
+): Promise<{ error: string | null; passed: boolean }> {
+  const passed = scorePercent >= passThresholdPercent;
+  const supabase = createAdminClient();
+  const { error } = await (supabase as any).from('user_case_study_quiz_attempts').insert({
+    user_id: userId,
+    case_study_id: caseStudyId,
+    score_percent: scorePercent,
+    passed,
+    completed_at: new Date().toISOString(),
+  });
+  const msg = error?.message ?? (error ? String(error) : null);
+  return { error: typeof msg === 'string' ? msg : null, passed };
+}
+
 export async function markLessonComplete(userId: string, lessonId: string): Promise<{ error: string | null }> {
-  const supabase = await createServerClient();
+  const supabase = createAdminClient();
   const { error } = await (supabase as any).from('user_lesson_completions').upsert(
     { user_id: userId, lesson_id: lessonId, completed_at: new Date().toISOString() },
     { onConflict: 'user_id,lesson_id' }
@@ -480,7 +563,7 @@ export async function recordQuizAttempt(
   scorePercent: number,
   modulePassThreshold: number
 ): Promise<{ error: string | null }> {
-  const supabase = await createServerClient();
+  const supabase = createAdminClient();
   const passed = scorePercent >= modulePassThreshold;
   const { error } = await (supabase as any).from('user_quiz_attempts').insert({
     user_id: userId,
@@ -494,12 +577,13 @@ export async function recordQuizAttempt(
 }
 
 export async function checkAndGrantModuleCertification(userId: string, moduleId: string): Promise<{ error: string | null }> {
-  const supabase = await createServerClient();
+  const supabase = createAdminClient();
   const { data: lessons } = await supabase
     .from('learning_lessons')
     .select('id, lesson_type')
     .eq('module_id', moduleId);
-  const steps = (lessons ?? []) as { id: string; lesson_type: string }[];
+  const drafts = await getDraftIds();
+  const steps = ((lessons ?? []) as { id: string; lesson_type: string }[]).filter((lesson) => !drafts.has(lesson.id));
   if (steps.length === 0) return { error: null };
 
   const completed = await getCompletedLessonIds(userId);
@@ -521,13 +605,13 @@ export async function checkAndGrantModuleCertification(userId: string, moduleId:
 
   const { error } = await (supabase as any).from('user_module_certifications').upsert(
     { user_id: userId, module_id: moduleId, certified_at: new Date().toISOString() },
-    { onConflict: 'user_id,module_id' }
+    { onConflict: 'user_id,module_id', ignoreDuplicates: true }
   );
   return { error: error?.message ?? null };
 }
 
 export async function getUserCertifications(userId: string): Promise<{ module_id: string; certified_at: string }[]> {
-  const supabase = await createServerClient();
+  const supabase = createAdminClient();
   const { data } = await supabase
     .from('user_module_certifications')
     .select('module_id, certified_at')
@@ -545,7 +629,7 @@ export interface CertificationWithDetails {
 export async function getCertificationsWithDetails(userId: string): Promise<CertificationWithDetails[]> {
   const certs = await getUserCertifications(userId);
   if (certs.length === 0) return [];
-  const supabase = await createServerClient();
+  const supabase = createAdminClient();
   const results: CertificationWithDetails[] = [];
   for (const c of certs) {
     const { data: mod } = await supabase
@@ -568,56 +652,75 @@ export async function getCertificationsWithDetails(userId: string): Promise<Cert
 
 export interface CertificateData {
   userName: string;
+  /** False when the learner has not given a name, so the certificate cannot be printed yet. */
+  hasName: boolean;
   moduleTitle: string;
   moduleSlug: string;
   certifiedAt: string;
+  /** Lessons this person finished in the module, quizzes included. */
+  lessons: number;
+  quizzes: number;
+  number: string;
+}
+
+/** The same person and module always give the same number, so it can be checked against the public page. */
+export function certificateNumber(userId: string, moduleId: string): string {
+  const code = createHash('sha256').update(`${userId}:${moduleId}`).digest('hex').slice(0, 8).toUpperCase();
+  return `MU-${code.slice(0, 4)}-${code.slice(4)}`;
+}
+
+async function readCertificate(userId: string, moduleId: string, certifiedAt: string): Promise<CertificateData | null> {
+  const db = createAdminClient() as any;
+  const [parent, profile, lessons] = await Promise.all([
+    db.from('learning_modules').select('slug, title').eq('id', moduleId).maybeSingle(),
+    db.from('profiles').select('full_name').eq('id', userId).maybeSingle(),
+    db.from('learning_lessons').select('id, lesson_type').eq('module_id', moduleId),
+  ]);
+  if (!parent.data) return null;
+  const all = (lessons.data ?? []) as { id: string; lesson_type: string | null }[];
+  const { data: done } = await db
+    .from('user_lesson_completions')
+    .select('lesson_id')
+    .eq('user_id', userId)
+    .in('lesson_id', all.map((lesson) => lesson.id));
+  const finished = new Set(((done ?? []) as { lesson_id: string }[]).map((row) => row.lesson_id));
+  const own = all.filter((lesson) => finished.has(lesson.id));
+  const name = (profile.data?.full_name as string | null)?.trim();
+  return {
+    userName: name || 'Your name',
+    hasName: Boolean(name),
+    moduleTitle: parent.data.title,
+    moduleSlug: parent.data.slug,
+    certifiedAt,
+    lessons: own.length,
+    quizzes: own.filter((lesson) => lesson.lesson_type === 'quiz').length,
+    number: certificateNumber(userId, moduleId),
+  };
 }
 
 export async function getCertificateData(userId: string, moduleIdOrSlug: string): Promise<CertificateData | null> {
-  const supabase = await createServerClient();
+  const db = createAdminClient() as any;
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(moduleIdOrSlug);
-  const moduleQuery = isUuid
-    ? supabase.from('learning_modules').select('id, slug, title').eq('id', moduleIdOrSlug).single()
-    : supabase.from('learning_modules').select('id, slug, title').eq('slug', moduleIdOrSlug).single();
-  const { data: mod, error: modError } = await moduleQuery;
-  if (modError || !mod) return null;
-  const modRow = mod as { id: string; slug: string; title: string };
-  const { data: cert } = await supabase
-    .from('user_module_certifications')
-    .select('certified_at')
-    .eq('user_id', userId)
-    .eq('module_id', modRow.id)
-    .single();
-  if (!cert) return null;
-  const { data: profile } = await supabase.from('profiles').select('full_name').eq('id', userId).single();
-  const fullName = (profile as { full_name: string | null } | null)?.full_name ?? 'Learner';
-  return {
-    userName: fullName,
-    moduleTitle: modRow.title,
-    moduleSlug: modRow.slug,
-    certifiedAt: (cert as { certified_at: string }).certified_at,
-  };
+  const { data: parent } = await db.from('learning_modules').select('id').eq(isUuid ? 'id' : 'slug', moduleIdOrSlug).maybeSingle();
+  if (!parent) return null;
+  const { data } = await db.from('user_module_certifications').select('certified_at').eq('user_id', userId).eq('module_id', parent.id).maybeSingle();
+  return data && readCertificate(userId, parent.id, data.certified_at);
 }
 
-/** Public certificate by share token (no auth). Used for shareable links. */
-export async function getCertificateByShareToken(token: string): Promise<CertificateData | null> {
+/** Public certificate by its share link. No sign-in needed. */
+export const getCertificateByShareToken = cache(async (token: string): Promise<CertificateData | null> => {
   if (!token?.trim()) return null;
-  const supabase = await createServerClient();
-  const { data, error } = await (supabase as any).rpc('get_certificate_by_share_token', { p_token: token.trim() });
-  if (error || data == null) return null;
-  const raw = data as { userName?: string; moduleTitle?: string; moduleSlug?: string; certifiedAt?: string };
-  if (!raw.moduleSlug || !raw.certifiedAt) return null;
-  return {
-    userName: raw.userName ?? 'Learner',
-    moduleTitle: raw.moduleTitle ?? '',
-    moduleSlug: raw.moduleSlug,
-    certifiedAt: raw.certifiedAt,
-  };
-}
+  const { data } = await (createAdminClient() as any)
+    .from('user_module_certifications')
+    .select('user_id, module_id, certified_at')
+    .eq('share_token', token.trim())
+    .maybeSingle();
+  return data && readCertificate(data.user_id, data.module_id, data.certified_at);
+});
 
 /** Ensure a share token exists for this certification; returns the token. */
 export async function ensureCertificateShareToken(userId: string, moduleIdOrSlug: string): Promise<{ token: string; error: string | null }> {
-  const supabase = await createServerClient();
+  const supabase = createAdminClient();
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(moduleIdOrSlug);
   const moduleQuery = isUuid
     ? supabase.from('learning_modules').select('id').eq('id', moduleIdOrSlug).single()
@@ -643,264 +746,12 @@ export async function ensureCertificateShareToken(userId: string, moduleIdOrSlug
   return { token, error: null };
 }
 
-// --- Admin mutations ---
-
-export async function createModule(payload: { slug: string; title: string; description?: string; pass_threshold_percent?: number }): Promise<{ id: string; error: string | null }> {
-  const supabase = await createServerClient();
-  const { data, error } = await (supabase as any)
-    .from('learning_modules')
-    .insert({
-      slug: payload.slug,
-      title: payload.title,
-      description: payload.description ?? null,
-      pass_threshold_percent: payload.pass_threshold_percent ?? 80,
-    })
-    .select('id')
-    .single();
-  if (error) return { id: '', error: error.message };
-  return { id: (data as { id: string }).id, error: null };
-}
-
-export async function updateModule(id: string, payload: { slug?: string; title?: string; description?: string; pass_threshold_percent?: number }): Promise<{ error: string | null }> {
-  const supabase = await createServerClient();
-  const { error } = await (supabase as any).from('learning_modules').update(payload).eq('id', id);
-  return { error: error?.message ?? null };
-}
-
 export async function getModulePassThreshold(moduleId: string): Promise<number> {
-  const supabase = await createServerClient();
+  const supabase = createAdminClient();
   const { data } = await supabase
     .from('learning_modules')
     .select('pass_threshold_percent')
     .eq('id', moduleId)
     .single();
   return (data as { pass_threshold_percent?: number } | null)?.pass_threshold_percent ?? 80;
-}
-
-export async function deleteModule(id: string): Promise<{ error: string | null }> {
-  const supabase = await createServerClient();
-  const { error } = await (supabase as any).from('learning_modules').delete().eq('id', id);
-  return { error: error?.message ?? null };
-}
-
-export async function createLesson(payload: {
-  module_id: string;
-  title: string;
-  duration?: string;
-  body?: string;
-  has_video?: boolean;
-  video_url?: string;
-  video_duration?: string;
-  lesson_type?: 'content' | 'quiz';
-  quiz_questions?: Json;
-  sort_order?: number;
-}): Promise<{ id: string; error: string | null }> {
-  const supabase = await createServerClient();
-  const lessonType = payload.lesson_type ?? 'content';
-  let sortOrder = payload.sort_order;
-  if (sortOrder === undefined) {
-    const { data: maxRow } = await supabase
-      .from('learning_lessons')
-      .select('sort_order')
-      .eq('module_id', payload.module_id)
-      .order('sort_order', { ascending: false })
-      .limit(1)
-      .single();
-    sortOrder = maxRow ? (maxRow as { sort_order: number }).sort_order + 1 : 0;
-  }
-  const { data, error } = await (supabase as any)
-    .from('learning_lessons')
-    .insert({
-      module_id: payload.module_id,
-      title: payload.title,
-      duration: payload.duration ?? null,
-      body: payload.body ?? null,
-      has_video: payload.has_video ?? false,
-      video_url: payload.video_url ?? null,
-      video_duration: payload.video_duration ?? null,
-      lesson_type: lessonType,
-      quiz_questions: lessonType === 'quiz' ? (payload.quiz_questions ?? null) : null,
-      sort_order: sortOrder,
-    })
-    .select('id')
-    .single();
-  if (error) return { id: '', error: error.message };
-  return { id: (data as { id: string }).id, error: null };
-}
-
-export async function updateLesson(id: string, payload: Partial<{
-  title: string;
-  duration: string;
-  body: string;
-  has_video: boolean;
-  video_url: string;
-  video_duration: string;
-  lesson_type: 'content' | 'quiz';
-  quiz_questions: Json;
-  sort_order: number;
-}>): Promise<{ error: string | null }> {
-  const supabase = await createServerClient();
-  const { error } = await (supabase as any).from('learning_lessons').update(payload).eq('id', id);
-  return { error: error?.message ?? null };
-}
-
-export async function deleteLesson(id: string): Promise<{ error: string | null }> {
-  const supabase = await createServerClient();
-  const { error } = await (supabase as any).from('learning_lessons').delete().eq('id', id);
-  return { error: error?.message ?? null };
-}
-
-export async function createCaseStudy(payload: {
-  slug: string;
-  title: string;
-  description?: string;
-  outcome_title?: string;
-  outcome_body?: string;
-  steps?: { step_key: string; title: string; narrative?: string; choices: { label: string; next_step_key: string; correct?: boolean }[] }[];
-}): Promise<{ id: string; error: string | null }> {
-  const supabase = await createServerClient();
-  const { data: cs, error: csError } = await (supabase as any)
-    .from('learning_case_studies')
-    .insert({
-      slug: payload.slug,
-      title: payload.title,
-      description: payload.description ?? null,
-      outcome_title: payload.outcome_title ?? null,
-      outcome_body: payload.outcome_body ?? null,
-    })
-    .select('id')
-    .single();
-
-  if (csError || !cs) return { id: '', error: csError?.message ?? 'Failed' };
-
-  const caseStudyId = (cs as { id: string }).id;
-  const steps = payload.steps ?? [];
-  for (let i = 0; i < steps.length; i++) {
-    const s = steps[i];
-    const { data: stepRow, error: stepError } = await (supabase as any)
-      .from('learning_case_study_steps')
-      .insert({ case_study_id: caseStudyId, step_key: s.step_key, title: s.title, narrative: s.narrative ?? null, sort_order: i })
-      .select('id')
-      .single();
-    if (stepError || !stepRow) return { id: '', error: stepError?.message ?? 'Failed to create step' };
-    const stepId = (stepRow as { id: string }).id;
-    for (let j = 0; j < (s.choices ?? []).length; j++) {
-      const c = s.choices[j];
-      const { error: choiceError } = await (supabase as any)
-        .from('learning_case_study_choices')
-        .insert({ step_id: stepId, label: c.label, next_step_key: c.next_step_key, correct: c.correct ?? null, sort_order: j });
-      if (choiceError) return { id: '', error: choiceError.message };
-    }
-  }
-  return { id: caseStudyId, error: null };
-}
-
-export async function updateCaseStudy(id: string, payload: {
-  slug?: string;
-  title?: string;
-  description?: string;
-  outcome_title?: string;
-  outcome_body?: string;
-  steps?: { step_key: string; title: string; narrative?: string; choices: { label: string; next_step_key: string; correct?: boolean }[] }[];
-}): Promise<{ error: string | null }> {
-  const supabase = await createServerClient();
-  const updatePayload: Record<string, unknown> = {};
-  if (payload.slug !== undefined) updatePayload.slug = payload.slug;
-  if (payload.title !== undefined) updatePayload.title = payload.title;
-  if (payload.description !== undefined) updatePayload.description = payload.description;
-  if (payload.outcome_title !== undefined) updatePayload.outcome_title = payload.outcome_title;
-  if (payload.outcome_body !== undefined) updatePayload.outcome_body = payload.outcome_body;
-  if (Object.keys(updatePayload).length > 0) {
-    const { error } = await (supabase as any).from('learning_case_studies').update(updatePayload).eq('id', id);
-    if (error) return { error: error.message };
-  }
-  if (payload.steps !== undefined) {
-    const { data: existingSteps } = await supabase.from('learning_case_study_steps').select('id').eq('case_study_id', id);
-    for (const row of existingSteps ?? []) {
-      await (supabase as any).from('learning_case_study_choices').delete().eq('step_id', (row as { id: string }).id);
-    }
-    await (supabase as any).from('learning_case_study_steps').delete().eq('case_study_id', id);
-    for (let i = 0; i < payload.steps.length; i++) {
-      const s = payload.steps[i];
-      const { data: stepRow, error: stepError } = await (supabase as any)
-        .from('learning_case_study_steps')
-        .insert({ case_study_id: id, step_key: s.step_key, title: s.title, narrative: s.narrative ?? null, sort_order: i })
-        .select('id')
-        .single();
-      if (stepError || !stepRow) return { error: stepError?.message ?? 'Failed step' };
-      const stepId = (stepRow as { id: string }).id;
-      for (let j = 0; j < (s.choices ?? []).length; j++) {
-        const c = s.choices[j];
-        const { error: choiceError } = await (supabase as any)
-          .from('learning_case_study_choices')
-          .insert({ step_id: stepId, label: c.label, next_step_key: c.next_step_key, correct: c.correct ?? null, sort_order: j });
-        if (choiceError) return { error: choiceError.message };
-      }
-    }
-  }
-  return { error: null };
-}
-
-export async function deleteCaseStudy(id: string): Promise<{ error: string | null }> {
-  const supabase = await createServerClient();
-  const { error } = await (supabase as any).from('learning_case_studies').delete().eq('id', id);
-  return { error: error?.message ?? null };
-}
-
-export async function createContentItem(payload: {
-  type: ContentType;
-  title: string;
-  description?: string;
-  meta?: string;
-  estimated_time?: string;
-  download_url?: string;
-  video_url?: string;
-  quiz_questions?: Json;
-}): Promise<{ id: string; error: string | null }> {
-  const supabase = await createServerClient();
-  const { data: maxRow } = await supabase
-    .from('learning_content_items')
-    .select('sort_order')
-    .order('sort_order', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  const nextSortOrder = maxRow ? (maxRow as { sort_order: number }).sort_order + 1 : 0;
-  const { data, error } = await (supabase as any)
-    .from('learning_content_items')
-    .insert({
-      type: payload.type,
-      title: payload.title,
-      description: payload.description ?? null,
-      meta: payload.meta ?? null,
-      estimated_time: payload.estimated_time ?? null,
-      download_url: payload.download_url ?? null,
-      video_url: payload.video_url ?? null,
-      quiz_questions: payload.quiz_questions ?? null,
-      sort_order: nextSortOrder,
-    })
-    .select('id')
-    .single();
-  if (error) return { id: '', error: error.message };
-  return { id: (data as { id: string }).id, error: null };
-}
-
-export async function updateContentItem(id: string, payload: Partial<{
-  type: ContentType;
-  title: string;
-  description: string;
-  meta: string;
-  estimated_time: string;
-  download_url: string;
-  video_url: string;
-  quiz_questions: Json;
-}>): Promise<{ error: string | null }> {
-  const supabase = await createServerClient();
-  const { error } = await (supabase as any).from('learning_content_items').update(payload).eq('id', id);
-  return { error: error?.message ?? null };
-}
-
-export async function deleteContentItem(id: string): Promise<{ error: string | null }> {
-  const supabase = await createServerClient();
-  const { error } = await (supabase as any).from('learning_content_items').delete().eq('id', id);
-  return { error: error?.message ?? null };
 }

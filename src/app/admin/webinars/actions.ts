@@ -1,191 +1,157 @@
 'use server';
 
-import { redirect } from 'next/navigation';
+import { randomUUID } from 'crypto';
 import { revalidatePath } from 'next/cache';
+import { freeSlug, saveError } from '@/lib/admin/slugs';
 import { requireAdmin } from '@/lib/auth/requireAdmin';
-import type { WebinarStatus } from '@/lib/data/webinars';
-import {
-  createWebinar as createWebinarDb,
-  updateWebinar as updateWebinarDb,
-  deleteWebinar as deleteWebinarDb,
-} from '@/lib/data/webinars';
-import { titleToSlug } from '@/lib/utils/slug';
-import { createNotification } from '@/lib/data/notifications';
-import {
-  ZoomApiError,
-  createZoomMeeting,
-  toZoomDurationMinutes,
-} from '@/lib/integrations/zoom';
-import { webinarSchema, formatZodFieldErrors } from '@/lib/validations/admin';
+import { getWebinar } from '@/lib/data/admin';
+import { setDraft } from '@/lib/data/drafts';
+import { createZoomMeeting, getZoomStartUrl, toZoomDurationMinutes, updateZoomMeeting, zoomMeetingId } from '@/lib/integrations/zoom';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { ukLocalToIso } from '@/lib/utils/uk-time';
+import { formatZodFieldErrors, webinarSchema, type WebinarInput } from '@/lib/validations/admin';
 import type { AdminActionResult } from '@/types/actions';
 
-export type WebinarFormState = {
-  title: string;
-  slug: string;
-  expert: string;
-  duration: string;
-  price: string;
-  status: WebinarStatus;
-  scheduledAt: string;
-  hasReplay: boolean;
-  outcomes: string;
-};
+const refresh = (): void => revalidatePath('/', 'layout');
 
-export type WebinarFormResult = AdminActionResult;
-
-function extractWebinarFields(formData: FormData) {
-  return {
-    title: ((formData.get('title') as string) ?? '').trim(),
-    expert: ((formData.get('expert') as string) ?? '').trim(),
-    duration: ((formData.get('duration') as string) ?? '').trim(),
-    price: ((formData.get('price') as string) ?? '').trim(),
-    status: ((formData.get('status') as string) ?? '').trim() as WebinarStatus,
-    scheduledAt: ((formData.get('scheduledAt') as string) ?? '').trim(),
-    hasReplay: formData.get('hasReplay') === 'on',
-    outcomes: ((formData.get('outcomes') as string) ?? '').trim(),
-  };
+function zoomReason(error: unknown): string {
+  console.error('[admin] Zoom:', error);
+  return error instanceof Error ? error.message.slice(0, 200) : 'Zoom did not answer';
 }
 
-export async function createWebinar(
-  _prev: unknown,
-  formData: FormData
-): Promise<WebinarFormResult> {
+/** Creates a webinar as a draft, or updates one. Keeps the Zoom meeting in step. */
+export async function saveWebinar(id: string | null, input: WebinarInput, makeZoom: boolean): Promise<AdminActionResult> {
   await requireAdmin();
-  const raw = extractWebinarFields(formData);
-  const parsed = webinarSchema.safeParse(raw);
-  if (!parsed.success) {
-    return { success: false, error: 'Please fix the errors below.', fieldErrors: formatZodFieldErrors(parsed.error) };
-  }
-  const { title, expert, duration, price, status, scheduledAt, hasReplay, outcomes: outcomesRaw } = parsed.data;
-  const outcomes = outcomesRaw
-    ? outcomesRaw.split('\n').map((s) => s.trim()).filter(Boolean)
-    : [];
+  const parsed = webinarSchema.safeParse(input);
+  if (!parsed.success) return { success: false, error: 'Some details need fixing.', fieldErrors: formatZodFieldErrors(parsed.error) };
+  const values = parsed.data;
+  const before = id ? await getWebinar(id) : null;
+  if (id && !before) return { success: false, error: 'This webinar has been deleted.' };
 
-  const slug = titleToSlug(title);
-  if (!slug) {
-    return { success: false, error: 'Title must contain at least one letter or number.', fieldErrors: { title: ['Title must contain at least one letter or number.'] } };
-  }
+  const scheduledAt = values.scheduledAt ? ukLocalToIso(values.scheduledAt) : null;
+  const outcomes = values.outcomes.filter(Boolean);
+  const meeting = scheduledAt
+    ? { topic: values.title, startTime: scheduledAt, durationMinutes: toZoomDurationMinutes(values.duration), agenda: outcomes.join('\n') || undefined }
+    : null;
 
-  const scheduled_at = new Date(scheduledAt).toISOString();
-  let zoomPayload: {
-    zoom_host_id: string;
-    zoom_start_url: string | null;
-    join_url: string | null;
-  } | null = null;
-
-  try {
-    const zoomMeeting = await createZoomMeeting({
-      topic: title,
-      startTime: scheduled_at,
-      durationMinutes: toZoomDurationMinutes(duration),
-      agenda: outcomes.length > 0 ? outcomes.join('\n') : undefined,
-    });
-
-    zoomPayload = {
-      zoom_host_id: zoomMeeting.hostId,
-      zoom_start_url: zoomMeeting.startUrl,
-      join_url: zoomMeeting.joinUrl,
-    };
-  } catch (error) {
-    if (error instanceof ZoomApiError) {
-      return { success: false, error: `Zoom error: ${error.message}` };
+  let notice: string | undefined;
+  const zoom: Record<string, string | null> = {};
+  let joinUrl = values.joinUrl || null;
+  if (meeting && !joinUrl && makeZoom) {
+    try {
+      const made = await createZoomMeeting(meeting);
+      joinUrl = made.joinUrl;
+      zoom.zoom_host_id = made.hostId;
+      zoom.zoom_start_url = made.startUrl;
+    } catch (error) {
+      notice = `Saved, but the Zoom meeting was not created: ${zoomReason(error)}. You can paste a joining link instead.`;
     }
-    return { success: false, error: 'Failed to create Zoom webinar. Check Zoom configuration.' };
+  } else if (meeting && before && before.joinUrl === joinUrl && new Date(scheduledAt!) > new Date()) {
+    const meetingId = zoomMeetingId(joinUrl);
+    const moved = !before.scheduledAt || new Date(before.scheduledAt).getTime() !== new Date(scheduledAt!).getTime();
+    if (meetingId && (moved || before.title !== values.title || before.duration !== values.duration)) {
+      try {
+        await updateZoomMeeting(meetingId, meeting);
+      } catch (error) {
+        notice = `Saved here, but Zoom still has the old details: ${zoomReason(error)}. Change the meeting in Zoom too.`;
+      }
+    }
   }
 
-  const { error } = await createWebinarDb({
-    slug,
-    title,
-    expert,
-    duration,
-    price,
-    status,
-    status_label: null,
-    has_replay: hasReplay,
-    scheduled_at,
+  const row = {
+    slug: values.slug || before?.slug || (await freeSlug('webinars', values.title)),
+    title: values.title,
+    expert: values.expert,
+    discipline: values.discipline || null,
     outcomes,
-    zoom_host_id: zoomPayload.zoom_host_id,
-    zoom_start_url: zoomPayload.zoom_start_url,
-    join_url: zoomPayload.join_url,
-  });
-  if (error) return { success: false, error };
-  const notif = await createNotification({
-    type: 'webinar',
-    title: `New webinar: ${title}`,
-    link: `/dashboard/webinars/${slug}`,
-  });
-  if (notif.error) {
-    console.error('[notifications] Failed to create webinar notification:', notif.error);
+    duration: values.duration,
+    price: values.price === null ? 'TBA' : `£${Number.isInteger(values.price) ? values.price : values.price.toFixed(2)}`,
+    status: values.status,
+    has_replay: Boolean(values.replayUrl),
+    scheduled_at: scheduledAt,
+    join_url: joinUrl,
+    replay_url: values.replayUrl || null,
+    ...zoom,
+  };
+
+  const db = createAdminClient() as any;
+  if (id) {
+    const { error } = await db.from('webinars').update(row).eq('id', id);
+    if (error) return saveError(error);
+    refresh();
+    return { success: true, id, notice };
   }
-  try {
-    const { sendMarketingEmailToAll } = await import('@/lib/email/send-marketing-email');
-    await sendMarketingEmailToAll({
-      contentType: 'webinar',
-      contentTitle: title,
-      ctaUrl: `/webinars/${slug}`,
-      ctaLabel: 'View Webinar',
-    });
-  } catch (err) {
-    console.error('[marketing-email] webinar email failed:', err);
-  }
-  revalidatePath('/admin/webinars');
-  revalidatePath('/');
-  revalidatePath('/webinars');
-  revalidatePath('/dashboard/webinars');
-  redirect('/admin/webinars?created=1');
-}
-
-export async function updateWebinar(
-  _prev: unknown,
-  formData: FormData
-): Promise<WebinarFormResult> {
-  await requireAdmin();
-  const id = formData.get('id') as string;
-  if (!id) return { success: false, error: 'Missing id' };
-
-  const raw = extractWebinarFields(formData);
-  const slug = ((formData.get('slug') as string) ?? '').trim();
-  const parsed = webinarSchema.safeParse(raw);
-  if (!parsed.success) {
-    return { success: false, error: 'Please fix the errors below.', fieldErrors: formatZodFieldErrors(parsed.error) };
-  }
-  const { title, expert, duration, price, status, scheduledAt, hasReplay, outcomes: outcomesRaw } = parsed.data;
-  const outcomes = outcomesRaw
-    ? outcomesRaw.split('\n').map((s) => s.trim()).filter(Boolean)
-    : [];
-
-  const scheduled_at = scheduledAt ? new Date(scheduledAt).toISOString() : null;
-  const { error } = await updateWebinarDb(id, {
-    slug: slug || titleToSlug(title),
-    title,
-    expert,
-    duration,
-    price,
-    status,
-    status_label: null,
-    has_replay: hasReplay,
-    scheduled_at,
-    outcomes,
-  });
-  if (error) return { success: false, error };
-  revalidatePath('/admin/webinars');
-  revalidatePath('/');
-  revalidatePath('/webinars');
-  revalidatePath('/dashboard/webinars');
-  redirect(`/admin/webinars?updated=1`);
-}
-
-export async function deleteWebinar(formData: FormData): Promise<void> {
-  await requireAdmin();
-  const id = (formData.get('id') as string)?.trim();
-  if (!id) return;
-  const { error } = await deleteWebinarDb(id);
+  const newId = randomUUID();
+  const hidden = await setDraft([newId], true);
+  if (hidden.error) return saveError({ message: hidden.error });
+  const { error } = await db.from('webinars').insert({ id: newId, ...row });
   if (error) {
-    redirect('/admin/webinars?delete_error=1');
+    await setDraft([newId], false);
+    return saveError(error);
   }
-  revalidatePath('/admin/webinars');
-  revalidatePath('/');
-  revalidatePath('/webinars');
-  revalidatePath('/dashboard/webinars');
-  redirect('/admin/webinars?deleted=1');
+  refresh();
+  return { success: true, id: newId, notice };
+}
+
+/** Copies the wording and price. The copy has no date, links or tickets. */
+export async function duplicateWebinar(id: string): Promise<AdminActionResult> {
+  await requireAdmin();
+  const source = await getWebinar(id);
+  if (!source) return { success: false, error: 'This webinar has been deleted.' };
+  const newId = randomUUID();
+  const hidden = await setDraft([newId], true);
+  if (hidden.error) return saveError({ message: hidden.error });
+  const { error } = await (createAdminClient() as any).from('webinars').insert({
+    id: newId,
+    slug: await freeSlug('webinars', source.title),
+    title: source.title,
+    expert: source.expert,
+    discipline: source.discipline || null,
+    outcomes: source.outcomes,
+    duration: source.duration,
+    price: source.price,
+    status: 'upcoming',
+    has_replay: false,
+  });
+  if (error) return saveError(error);
+  refresh();
+  return { success: true, id: newId };
+}
+
+/** A fresh link that starts the meeting as the host. */
+export async function getHostLink(id: string): Promise<{ url: string } | { error: string }> {
+  await requireAdmin();
+  const webinar = await getWebinar(id);
+  const meetingId = zoomMeetingId(webinar?.joinUrl);
+  if (!meetingId) return { error: 'This webinar has no Zoom meeting.' };
+  try {
+    const url = await getZoomStartUrl(meetingId);
+    return url ? { url } : { error: 'Zoom did not give a host link. Start the meeting from your Zoom account.' };
+  } catch (error) {
+    return { error: `Zoom said: ${zoomReason(error)}. Start the meeting from your Zoom account.` };
+  }
+}
+
+/** Gives someone a ticket without payment. */
+export async function giveTicket(webinarId: string, email: string): Promise<AdminActionResult> {
+  await requireAdmin();
+  const address = email.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return { success: false, error: 'Enter a full email address.' };
+  const db = createAdminClient() as any;
+  const { data } = await db.from('profiles').select('id, email').ilike('email', address.replace(/([\\%_])/g, '\\$1')).limit(1);
+  const person = (data as { id: string }[] | null)?.[0];
+  if (!person) return { success: false, error: 'Nobody has signed up with that email. Ask them to create an account first.' };
+  const { error } = await db.from('webinar_registrations').insert({ user_id: person.id, webinar_id: webinarId });
+  if (error?.code === '23505') return { success: false, error: 'They already have a ticket.' };
+  if (error) return saveError(error);
+  refresh();
+  return { success: true };
+}
+
+export async function removeTicket(registrationId: string): Promise<AdminActionResult> {
+  await requireAdmin();
+  const { error } = await (createAdminClient() as any).from('webinar_registrations').delete().eq('id', registrationId);
+  if (error) return saveError(error);
+  refresh();
+  return { success: true };
 }

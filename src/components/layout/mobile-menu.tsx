@@ -25,12 +25,13 @@ export function MobileMenu({
     <>
       <button
         type="button"
-        className="md:hidden w-10 h-10 flex flex-col items-center justify-center gap-1.5"
+        className="min-[1180px]:hidden w-10 h-10 flex flex-col items-center justify-center gap-1.5"
         onClick={() => setIsOpen(!isOpen)}
         aria-label={isOpen ? 'Close menu' : 'Open menu'}
+        aria-expanded={isOpen}
       >
         <span
-          className="w-6 h-0.5 bg-slate-700 transition-all"
+          className="w-6 h-px bg-[#0c2b2c] transition-all"
           style={
             isOpen
               ? { transform: 'rotate(45deg) translateY(4px)' }
@@ -38,11 +39,11 @@ export function MobileMenu({
           }
         />
         <span
-          className="w-6 h-0.5 bg-slate-700 transition-all"
+          className="w-6 h-px bg-[#0c2b2c] transition-all"
           style={isOpen ? { opacity: 0 } : undefined}
         />
         <span
-          className="w-4 h-0.5 bg-slate-700 transition-all"
+          className="w-4 h-px bg-[#0c2b2c] transition-all"
           style={
             isOpen
               ? { transform: 'rotate(-45deg) translateY(-6px)', width: '1.5rem' }
@@ -53,8 +54,8 @@ export function MobileMenu({
 
       <div
         className={cn(
-          'mob-menu fixed top-20 right-0 bottom-0 w-72 bg-white/95 backdrop-blur-xl border-l border-black/5 p-8 md:hidden z-50',
-          isOpen && 'open'
+          'mob-menu fixed top-[72px] right-0 h-[calc(100dvh-72px)] w-72 overflow-y-auto bg-white border-l border-[#b9cbc9] p-8 min-[1180px]:hidden z-50',
+          isOpen ? 'open' : 'invisible'
         )}
       >
         <div className="flex flex-col gap-6">
@@ -63,7 +64,7 @@ export function MobileMenu({
               key={link.href}
               href={link.href}
               onClick={close}
-              className="text-lg text-slate-500 hover:text-teal-600 transition-colors"
+              className="text-lg text-[#0c2b2c] hover:text-[#0b7a71] transition-colors"
             >
               {link.label}
             </Link>
@@ -74,14 +75,14 @@ export function MobileMenu({
               <Link
                 href="/dashboard"
                 onClick={close}
-                className="px-6 py-3 bg-teal-600 text-white font-semibold text-center rounded-full"
+                className="px-6 py-3 bg-[#0b7a71] text-white font-semibold text-center rounded-full"
               >
                 Dashboard
               </Link>
               <Link
                 href="/dashboard/settings"
                 onClick={close}
-                className="text-lg text-slate-500 hover:text-teal-600 text-center"
+                className="text-lg text-[#0c2b2c] hover:text-[#0b7a71] text-center"
               >
                 Settings
               </Link>
@@ -91,7 +92,7 @@ export function MobileMenu({
                   onClick={close}
                   className="text-lg text-destructive hover:text-destructive/90 text-left"
                 >
-                  Sign Out
+                  Sign out
                 </button>
               </form>
             </>
@@ -100,16 +101,16 @@ export function MobileMenu({
               <Link
                 href="/sign-in"
                 onClick={close}
-                className="text-lg text-slate-500 hover:text-teal-600 text-center"
+                className="text-lg text-[#0c2b2c] hover:text-[#0b7a71] text-center"
               >
-                Sign In
+                Sign in
               </Link>
               <Link
                 href="/sign-up"
                 onClick={close}
-                className="px-6 py-3 bg-teal-600 text-white font-semibold text-center rounded-full"
+                className="px-6 py-3 bg-[#0b7a71] text-white font-semibold text-center rounded-full"
               >
-                Sign Up
+                Create account
               </Link>
             </>
           )}
@@ -119,7 +120,7 @@ export function MobileMenu({
       {isOpen && (
         <button
           type="button"
-          className="fixed inset-0 z-40 bg-black/20 md:hidden"
+          className="fixed inset-0 z-40 bg-black/20 min-[1180px]:hidden"
           onClick={close}
           aria-label="Close overlay"
         />

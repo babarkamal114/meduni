@@ -1,28 +1,16 @@
 'use client';
 
-import { Button } from '@/components/ui/button';
-import { AlertTriangle } from 'lucide-react';
+import { useEffect } from 'react';
+import { Button } from '@astryxdesign/core/Button';
 
-export default function DashboardError({
-  error,
-  reset,
-}: {
-  error: Error & { digest?: string };
-  reset: () => void;
-}): React.ReactElement {
-  console.error(error);
-
+export default function DashboardError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }): React.ReactElement {
+  useEffect(() => console.error(error), [error]);
   return (
-    <div className="flex min-h-[400px] items-center justify-center px-6 py-16">
-      <div className="max-w-md text-center">
-        <div className="mx-auto mb-6 flex h-14 w-14 items-center justify-center rounded-full bg-red-50">
-          <AlertTriangle className="h-7 w-7 text-red-500" />
-        </div>
-        <h2 className="font-serif text-2xl text-slate-900 mb-2">Something went wrong</h2>
-        <p className="text-sm text-slate-600 mb-6">
-          Something went wrong. Please try again.
-        </p>
-        <Button onClick={reset}>Try again</Button>
+    <div className="app-page">
+      <div className="app-empty" role="alert">
+        <h2>This page did not load</h2>
+        <p>Your work is safe. Try again, and if it keeps happening, tell us what you were doing.</p>
+        <Button label="Try again" variant="primary" size="md" onClick={reset} />
       </div>
     </div>
   );

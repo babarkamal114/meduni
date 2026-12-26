@@ -1,153 +1,170 @@
-'use client';
-
 import Link from 'next/link';
-import { StatsCard } from '@/components/dashboard/stats-card';
-import { UpcomingWebinarRow } from '@/components/dashboard/upcoming-webinar-row';
-import { LearningProgressBlock } from '@/components/dashboard/learning-progress-block';
-import { ActivityFeed } from '@/components/dashboard/activity-feed';
-import { Button } from '@/components/ui/button';
-import { Radio, Calendar } from 'lucide-react';
-import type { Webinar } from '@/lib/data/webinars';
+import { LinkButton } from '@/components/marketing/link-button';
+import type { LearnerSnapshot, LearnerWebinar } from '@/lib/data/learner';
 import type { RecentActivityItem } from '@/lib/data/dashboard';
-
-export interface DashboardStatsProps {
-  webinarsAttended: number;
-  learningHoursLabel: string;
-  quizAveragePercent: number | null;
-  activeTickets: number;
-  activeTicketsUpcoming?: number;
-}
+import { isOpen } from '@/components/marketing/webinar-format';
+import { ActivityGrid } from './activity-grid';
+import { ActivityList } from './activity-feed';
+import { AppIcon } from './app-icon';
+import { Countdown } from './countdown';
+import { HeartProgress } from './heart-progress';
+import { SliceMeter } from './slice-meter';
 
 interface OverviewContentProps {
-  userName: string | null;
-  stats: DashboardStatsProps;
-  upcomingWebinars: Webinar[];
-  progressItems: { label: string; percent: number }[];
-  certificateCount: number;
+  name: string | null;
+  data: LearnerSnapshot;
   activities: RecentActivityItem[];
 }
 
-export function OverviewContent({
-  userName,
-  stats,
-  upcomingWebinars,
-  progressItems,
-  certificateCount,
-  activities,
-}: OverviewContentProps): React.ReactElement {
-  const name = userName?.split(' ')[0] ?? 'there';
-  const hour = new Date().getHours();
+const hoursLabel = (minutes: number): string => (minutes === 0 ? '0' : (minutes / 60).toFixed(1).replace(/\.0$/, ''));
+
+export function sessionDate(at: string | null): string {
+  if (!at) return 'Date to be confirmed';
+  return `${new Date(at).toLocaleString('en-GB', {
+    timeZone: 'Europe/London',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  })} UK time`;
+}
+
+export function OverviewContent({ name, data, activities }: OverviewContentProps): React.ReactElement {
+  const hour = Number(new Date().toLocaleString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hour12: false }));
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-  const quizDisplay =
-    stats.quizAveragePercent != null ? `${stats.quizAveragePercent}%` : '—';
-  const activeBadge =
-    stats.activeTicketsUpcoming != null && stats.activeTicketsUpcoming > 0
-      ? `${stats.activeTicketsUpcoming} upcoming`
-      : undefined;
+  const upcoming = data.webinars.filter((webinar) => isOpen(webinar));
+  const session: LearnerWebinar | undefined = upcoming.find((webinar) => webinar.purchased) ?? upcoming[0];
+  const isNew = data.activity.length === 0 && !data.webinars.some((webinar) => webinar.purchased);
+  const percent = data.lessonsTotal ? data.lessonsDone / data.lessonsTotal : 0;
+  const shelf = data.courses
+    .filter((course) => course.total > 0)
+    .sort((a, b) => Number(b.done > 0 && b.done < b.total) - Number(a.done > 0 && a.done < a.total))
+    .slice(0, 4);
 
   return (
-    <>
-      <div className="px-6 lg:px-8 py-8 max-w-[1400px]">
-        <div className="mb-8">
-          <h1 className="font-serif text-3xl sm:text-4xl text-slate-900 mb-1">
-            {greeting}, {name}
-          </h1>
-          <p className="text-slate-600">Here&apos;s your learning overview for this week.</p>
-        </div>
+    <div className="app-page">
+      <header className="app-head">
+        <h1>
+          {greeting}
+          {name ? `, ${name.trim().split(/\s+/)[0]}` : ''}
+        </h1>
+      </header>
 
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          <StatsCard
-            title="Tickets Purchased"
-            value={stats.webinarsAttended}
-            icon="Video"
-          />
-          <StatsCard
-            title="Learning Hours"
-            value={stats.learningHoursLabel}
-            icon="Clock"
-          />
-          <StatsCard
-            title="Quiz Average"
-            value={quizDisplay}
-            icon="Star"
-          />
-          <StatsCard
-            title="Active Tickets"
-            value={stats.activeTickets}
-            icon="Ticket"
-            badge={activeBadge}
-          />
-        </div>
-
-        <div className="grid lg:grid-cols-5 gap-6 mb-8">
-          <div className="lg:col-span-3 rounded-2xl border border-black/5 bg-white p-6">
-            <div className="flex items-center justify-between mb-5">
-              <h2 className="font-serif text-xl text-slate-900">Upcoming Webinars</h2>
-              <Button variant="secondary" size="sm" className="text-xs" asChild>
-                <Link href="/dashboard/webinars">View All</Link>
-              </Button>
-            </div>
-            <div className="space-y-3">
-              {upcomingWebinars.length === 0 ? (
-                <p className="text-sm text-slate-500 py-2">No upcoming webinars.</p>
-              ) : (
-                upcomingWebinars.map((w) => (
-                  <UpcomingWebinarRow
-                    key={w.slug}
-                    title={w.title}
-                    expert={w.expert}
-                    date={w.dateLabel}
-                    status={w.status === 'live' ? 'live' : 'upcoming'}
-                    statusLabel={w.statusLabel}
-                    icon={
-                      w.status === 'live' ? (
-                        <Radio className="h-6 w-6 text-red-400" strokeWidth={1.5} />
-                      ) : (
-                        <Calendar className="h-6 w-6 text-teal-500" strokeWidth={1.5} />
-                      )
-                    }
-                    href={`/dashboard/webinars/${w.slug}`}
-                  />
-                ))
-              )}
-            </div>
-          </div>
-          <div className="lg:col-span-2 rounded-2xl border border-black/5 bg-white p-6">
-            <h2 className="font-serif text-xl text-slate-900 mb-5">
-              Learning Progress
-            </h2>
-            {progressItems.length === 0 ? (
-              <p className="text-sm text-slate-500 py-2">No modules yet. Start learning from the Learning page.</p>
+      <div className="app-lead">
+        <section className="app-continue">
+          <div>
+            {data.next ? (
+              <>
+                <h2>{data.next.module.done > 0 || !isNew ? 'Carry on with' : 'Start with'} {data.next.lesson.title}</h2>
+                <p>
+                  {data.next.module.title}. {data.next.module.done} of {data.next.module.total} lessons done
+                  {data.next.lesson.duration && data.next.lesson.duration !== 'TBA' ? `, next one takes ${data.next.lesson.duration}` : ''}.
+                </p>
+                <LinkButton
+                  href={`/dashboard/learning/module/${data.next.module.slug}/lesson/${data.next.lesson.id}`}
+                  label={data.next.lesson.isQuiz ? 'Take the quiz' : data.next.module.done > 0 ? 'Continue' : 'Start learning'}
+                />
+              </>
+            ) : data.lessonsTotal > 0 ? (
+              <>
+                <h2>Every lesson done</h2>
+                <p>You have finished all {data.lessonsTotal} lessons. Keep sharp with a case study.</p>
+                <LinkButton href="/dashboard/learning?show=cases" label="Open case studies" />
+              </>
             ) : (
-              <LearningProgressBlock
-                items={progressItems}
-                callout={
-                  certificateCount > 0
-                    ? {
-                        title: `${certificateCount} certificate${certificateCount === 1 ? '' : 's'} earned!`,
-                        subtitle: 'Complete more modules to unlock your next.',
-                      }
-                    : undefined
-                }
-              />
+              <>
+                <h2>Lessons are on their way</h2>
+                <p>No courses have been published yet. You can explore the anatomy models in the meantime.</p>
+                <LinkButton href="/anatomy" label="Open the models" />
+              </>
             )}
           </div>
-        </div>
+          <HeartProgress percent={percent} done={data.lessonsDone} total={data.lessonsTotal} />
+        </section>
 
-        <div className="rounded-2xl border border-black/5 bg-white p-6">
-          <div className="flex items-center justify-between mb-5">
-            <h2 className="font-serif text-xl text-slate-900">Recent Activity</h2>
-            <Button variant="secondary" size="sm" className="text-xs" asChild>
-              <Link href="/dashboard/activity">View all</Link>
-            </Button>
-          </div>
-          {activities.length === 0 ? (
-            <p className="text-sm text-slate-500 py-2">No recent activity.</p>
+        <section className="app-session">
+          {session ? (
+            <>
+              <h2>{session.purchased ? 'Your next webinar' : 'Next webinar'}</h2>
+              <p className="app-session-title">
+                <Link href={`/dashboard/webinars/${session.slug}`}>{session.title}</Link>
+              </p>
+              <p>{session.expert}</p>
+              <p>{sessionDate(session.scheduledAt)}</p>
+              <Countdown scheduledAt={session.scheduledAt} duration={session.duration} />
+              <div className="mu-actions">
+                <LinkButton href={`/dashboard/webinars/${session.slug}`} label={session.purchased ? 'Open session' : 'Get a ticket'} variant="secondary" size="md" />
+                {session.purchased && session.scheduledAt ? (
+                  <a className="app-textlink" href={`/api/webinars/${session.slug}/calendar`}>
+                    <AppIcon name="calendar" size={19} /> Add to calendar
+                  </a>
+                ) : null}
+              </div>
+            </>
           ) : (
-            <ActivityFeed activities={activities} className="space-y-4" />
+            <>
+              <h2>No live dates yet</h2>
+              <p>New sessions are being scheduled. You will get a notification when one is added.</p>
+              <LinkButton href="/dashboard/webinars" label="See replays" variant="secondary" size="md" />
+            </>
           )}
-        </div>
+        </section>
       </div>
-    </>
+
+      <dl className="app-numbers">
+        <div>
+          <dt>Lessons done</dt>
+          <dd>{data.lessonsDone}</dd>
+        </div>
+        <div>
+          <dt>Hours studied</dt>
+          <dd>{hoursLabel(data.minutes)}</dd>
+        </div>
+        <div>
+          <dt>Quiz average</dt>
+          <dd>{data.quizAverage === null ? 'None yet' : `${data.quizAverage}%`}</dd>
+        </div>
+        <div>
+          <dt>Certificates</dt>
+          <dd>{data.certificates}</dd>
+        </div>
+      </dl>
+
+      <div className="app-columns">
+        <section>
+          <div className="app-title">
+            <h2>Your courses</h2>
+            <Link href="/dashboard/learning">See all</Link>
+          </div>
+          {shelf.length === 0 ? (
+            <p className="app-quiet">Courses appear here once they are published.</p>
+          ) : (
+            <ul className="app-shelf">
+              {shelf.map((course) => (
+                <li key={course.id}>
+                  <Link href={`/dashboard/learning/course/${course.slug}`}>
+                    <SliceMeter done={course.done} total={course.total} size={64} />
+                    <span>
+                      <strong>{course.title}</strong>
+                      {course.done === 0 ? `${course.total} lessons, not started` : course.done === course.total ? 'Finished' : `${course.done} of ${course.total} lessons`}
+                    </span>
+                    <AppIcon name="next" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section>
+          <div className="app-title">
+            <h2>Your last 12 weeks</h2>
+            <Link href="/dashboard/activity">See activity</Link>
+          </div>
+          <ActivityGrid times={data.activity} />
+          {activities.length > 0 ? <ActivityList items={activities} /> : null}
+        </section>
+      </div>
+    </div>
   );
 }

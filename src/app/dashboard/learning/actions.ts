@@ -1,96 +1,133 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
 import { requireUser } from '@/lib/auth/requireUser';
 import {
   markLessonComplete as markLessonCompleteDb,
   recordQuizAttempt,
   recordContentQuizAttempt,
+  recordCaseStudyQuizAttempt,
   checkAndGrantModuleCertification,
   getModulePassThreshold,
   getLessonById,
+  getCaseStudyById,
+  getContentById,
   ensureCertificateShareToken,
+  type QuizQuestion,
 } from '@/lib/data/learning';
+import { findLesson } from '@/lib/data/learner';
 import { siteConfig } from '@/config/site';
 
-export async function markLessonComplete(lessonId: string): Promise<{ error: string | null }> {
-  const user = await requireUser();
-  const result = await markLessonCompleteDb(user.id, lessonId);
-  if (result.error) return result;
-
-  const lessonData = await getLessonById(lessonId, user.id);
-  if (lessonData) {
-    await checkAndGrantModuleCertification(user.id, lessonData.module.id);
-    revalidatePath('/dashboard/certificates');
-  }
-  return result;
+export interface LessonProgress {
+  error: string | null;
+  moduleDone?: boolean;
+  courseDone?: boolean;
+  /** Set when finishing this lesson earned the module's certificate. */
+  certificate?: string;
 }
 
-export async function markLessonCompleteAndRevalidate(lessonId: string, moduleSlug: string): Promise<{ error: string | null }> {
-  const result = await markLessonComplete(lessonId);
-  if (!result.error) {
-    revalidatePath('/dashboard/learning');
-    revalidatePath(`/dashboard/learning/module/${moduleSlug}`);
-    revalidatePath(`/dashboard/learning/module/${moduleSlug}/lesson/${lessonId}`);
-  }
-  return result;
+/** What finishing a lesson led to. Read after saving, so it reflects the new state. */
+async function progressAfter(userId: string, lessonId: string): Promise<LessonProgress> {
+  const place = await findLesson(userId, lessonId);
+  if (!place) return { error: null };
+  const { course, module } = place;
+  return {
+    error: null,
+    moduleDone: module.done === module.total,
+    courseDone: course.done === course.total,
+    certificate: module.certifiedAt ? `/dashboard/learning/certificate/${module.slug}` : undefined,
+  };
 }
 
-export async function submitQuizAttempt(
-  lessonId: string,
-  scorePercent: number,
-  answers?: Record<string, string>
-): Promise<{ error: string | null; passed: boolean }> {
+/** Finishes a lesson. Refuses quizzes, which have to be passed, and lessons that are still locked. */
+export async function finishLesson(lessonId: string): Promise<LessonProgress> {
   const user = await requireUser();
-  const lessonData = await getLessonById(lessonId, user.id);
-  if (!lessonData) return { error: 'Lesson not found', passed: false };
-
-  let validatedScore = scorePercent;
-  const questions = lessonData.lesson.questions;
-  if (answers && questions && questions.length > 0) {
-    let correct = 0;
-    for (const q of questions) {
-      const selectedOptionId = answers[q.id];
-      const correctOption = q.options.find((o) => o.correct);
-      if (correctOption && selectedOptionId === correctOption.id) {
-        correct++;
-      }
-    }
-    validatedScore = Math.round((correct / questions.length) * 100);
-  }
-
-  const moduleId = lessonData.module.id;
-  const threshold = await getModulePassThreshold(moduleId);
-  const passed = validatedScore >= threshold;
-
-  const recordResult = await recordQuizAttempt(user.id, lessonId, validatedScore, threshold);
-  if (recordResult.error) return { error: typeof recordResult.error === 'string' ? recordResult.error : String(recordResult.error), passed: false };
-
-  if (passed) {
-    const markResult = await markLessonCompleteDb(user.id, lessonId);
-    if (markResult.error) return { error: typeof markResult.error === 'string' ? markResult.error : String(markResult.error), passed: false };
-    await checkAndGrantModuleCertification(user.id, moduleId);
-  }
-
-  const moduleSlug = lessonData.module.slug;
-  revalidatePath('/dashboard/learning');
-  revalidatePath(`/dashboard/learning/module/${moduleSlug}`);
-  revalidatePath(`/dashboard/learning/module/${moduleSlug}/lesson/${lessonId}`);
-  return { error: null, passed };
+  const place = await findLesson(user.id, lessonId);
+  if (!place) return { error: 'This lesson is not available.' };
+  if (place.lesson.isQuiz) return { error: 'Pass the quiz to finish this one.' };
+  if (place.lesson.locked) return { error: `Finish “${place.blockedBy?.lesson.title}” first.` };
+  const { error } = await markLessonCompleteDb(user.id, lessonId);
+  if (error) return { error: 'That could not be saved. Check your connection and try again.' };
+  await checkAndGrantModuleCertification(user.id, place.module.id);
+  revalidatePath('/dashboard', 'layout');
+  return progressAfter(user.id, lessonId);
 }
 
-export async function submitContentQuizAttempt(
-  contentItemId: string,
-  score: number,
-  total: number
-): Promise<{ error: string | null; passed: boolean }> {
+export type QuizKind = 'lesson' | 'content' | 'case';
+
+export interface QuizResult {
+  error: string | null;
+  passed: boolean;
+  percent: number;
+  /** Questions answered correctly. */
+  correct: string[];
+  /** Right option for each question. Only sent once the quiz is passed. */
+  answerKey?: Record<string, string>;
+  explanations?: Record<string, string>;
+  progress?: LessonProgress;
+}
+
+const answersSchema = z.record(z.string().max(100), z.string().max(100));
+
+async function loadQuiz(
+  kind: QuizKind,
+  id: string,
+  userId: string
+): Promise<{ questions: QuizQuestion[]; threshold: number; moduleId?: string } | null> {
+  if (kind === 'lesson') {
+    const place = await findLesson(userId, id);
+    if (!place || place.lesson.locked) return null;
+    const data = await getLessonById(id, userId);
+    if (!data) return null;
+    return {
+      questions: data.lesson.questions ?? [],
+      threshold: await getModulePassThreshold(data.module.id),
+      moduleId: data.module.id,
+    };
+  }
+  if (kind === 'content') {
+    const item = await getContentById(id);
+    if (!item || !('questions' in item)) return null;
+    return { questions: item.questions, threshold: 100 };
+  }
+  const caseStudy = await getCaseStudyById(id);
+  if (!caseStudy) return null;
+  return {
+    questions: caseStudy.questions ?? [],
+    threshold: caseStudy.passThresholdPercent,
+  };
+}
+
+/** Marks a quiz on the server, saves the attempt, and grants anything it unlocks. */
+export async function gradeQuiz(kind: QuizKind, id: string, answers: Record<string, string>): Promise<QuizResult> {
+  const fail = (error: string): QuizResult => ({ error, passed: false, percent: 0, correct: [] });
   const user = await requireUser();
-  const scorePercent = total > 0 ? Math.round((score / total) * 100) : 0;
-  const result = await recordContentQuizAttempt(user.id, contentItemId, scorePercent);
-  if (result.error) return { error: result.error, passed: false };
-  revalidatePath('/dashboard/learning');
-  revalidatePath(`/dashboard/learning/content/${contentItemId}`);
-  return { error: null, passed: scorePercent >= 100 };
+  const parsed = answersSchema.safeParse(answers);
+  const quiz = await loadQuiz(kind, id, user.id);
+  if (!parsed.success || !quiz || quiz.questions.length === 0) return fail('This quiz could not be found.');
+
+  const key = Object.fromEntries(quiz.questions.map((q) => [q.id, q.options.find((o) => o.correct)?.id ?? '']));
+  const correct = quiz.questions.filter((q) => key[q.id] && parsed.data[q.id] === key[q.id]).map((q) => q.id);
+  const percent = Math.round((correct.length / quiz.questions.length) * 100);
+  const passed = percent >= quiz.threshold;
+
+  const saved =
+    kind === 'lesson'
+      ? await recordQuizAttempt(user.id, id, percent, quiz.threshold)
+      : kind === 'content'
+        ? await recordContentQuizAttempt(user.id, id, percent)
+        : await recordCaseStudyQuizAttempt(user.id, id, percent, quiz.threshold);
+  if (saved.error) return fail('Your answers could not be saved. Check your connection and submit again.');
+
+  if (passed && quiz.moduleId) {
+    const marked = await markLessonCompleteDb(user.id, id);
+    if (marked.error) return fail('You passed, but it could not be saved. Submit again.');
+    await checkAndGrantModuleCertification(user.id, quiz.moduleId);
+  }
+  revalidatePath('/dashboard', 'layout');
+  const explanations = Object.fromEntries(quiz.questions.filter((q) => q.explanation).map((q) => [q.id, q.explanation ?? '']));
+  return { error: null, passed, percent, correct, answerKey: passed ? key : undefined, explanations: passed ? explanations : undefined, progress: passed && quiz.moduleId ? await progressAfter(user.id, id) : undefined };
 }
 
 export async function getOrCreateShareLink(moduleId: string): Promise<{ url?: string; error?: string }> {

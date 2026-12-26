@@ -1,8 +1,9 @@
 import type { Database } from '@/types/database';
-import type { Json } from '@/types/database';
 import type { WebinarStatus } from '@/lib/data/mock-webinars';
 import { createServerClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { getUser } from '@/lib/auth/getUser';
+import { getDraftIds } from '@/lib/data/drafts';
 
 export type { WebinarStatus };
 
@@ -142,7 +143,19 @@ function rowToWebinarRegistration(row: WebinarRegistrationsRow): WebinarRegistra
   };
 }
 
-export async function getWebinars(): Promise<Webinar[]> {
+/**
+ * Drops the join, replay and Zoom host links. Use this for anything sent to the
+ * browser: the links are handed out one at a time by server actions that check
+ * for a ticket first.
+ */
+export function withoutPrivateLinks(webinar: Webinar): Webinar {
+  const { joinUrl, replayUrl, zoomWebinarId, zoomHostId, zoomStartUrl, ...rest } = webinar;
+  void [joinUrl, replayUrl, zoomWebinarId, zoomHostId, zoomStartUrl];
+  return rest;
+}
+
+/** Live webinars. Pass `any` to include drafts, and filter them before showing anyone. */
+export async function getWebinars(any = false): Promise<Webinar[]> {
   const supabase = await createServerClient();
   const { data, error } = await supabase
     .from('webinars')
@@ -153,10 +166,19 @@ export async function getWebinars(): Promise<Webinar[]> {
     console.error('getWebinars error', error);
     return [];
   }
-  return (data ?? []).map((row) => rowToWebinar(row, false));
+  const drafts = await getDraftIds();
+  return ((data ?? []) as WebinarsRow[]).filter((row) => any || !drafts.has(row.id)).map((row) => rowToWebinar(row, false));
 }
 
-export async function getWebinarBySlug(slug: string): Promise<Webinar | null> {
+/** Drafts open only for admins and for people who already hold a ticket. */
+async function canOpenDraft(webinarId: string): Promise<boolean> {
+  const user = await getUser();
+  if (!user) return false;
+  return user.role === 'admin' || Boolean(await getWebinarRegistration(user.id, webinarId));
+}
+
+/** Pass `any` from trusted server code, such as payments, that must find drafts too. */
+export async function getWebinarBySlug(slug: string, any = false): Promise<Webinar | null> {
   const supabase = await createServerClient();
   const { data, error } = await supabase
     .from('webinars')
@@ -165,18 +187,8 @@ export async function getWebinarBySlug(slug: string): Promise<Webinar | null> {
     .single();
 
   if (error || !data) return null;
-  return rowToWebinar(data, false);
-}
-
-export async function getWebinarById(id: string): Promise<Webinar | null> {
-  const supabase = await createServerClient();
-  const { data, error } = await supabase
-    .from('webinars')
-    .select('*')
-    .eq('id', id)
-    .single();
-
-  if (error || !data) return null;
+  const { id } = data as WebinarsRow;
+  if (!any && (await getDraftIds()).has(id) && !(await canOpenDraft(id))) return null;
   return rowToWebinar(data, false);
 }
 
@@ -203,107 +215,6 @@ export function withPurchased(webinars: Webinar[], purchasedSlugs: string[]): We
     ...w,
     purchased: purchasedSlugs.includes(w.slug),
   }));
-}
-
-type WebinarsInsert = Database['public']['Tables']['webinars']['Insert'];
-type WebinarsUpdate = Database['public']['Tables']['webinars']['Update'];
-
-export async function createWebinar(payload: {
-  slug: string;
-  title: string;
-  expert?: string;
-  discipline?: string | null;
-  outcomes?: string[];
-  duration?: string;
-  price?: string;
-  status: WebinarStatus;
-  status_label?: string | null;
-  has_replay?: boolean;
-  scheduled_at?: string | null;
-  join_url?: string | null;
-  replay_url?: string | null;
-  zoom_webinar_id?: string | null;
-  zoom_host_id?: string | null;
-  zoom_start_url?: string | null;
-}): Promise<{ data: Webinar | null; error: string | null }> {
-  const supabase = await createServerClient();
-  const insert: WebinarsInsert = {
-    slug: payload.slug,
-    title: payload.title,
-    expert: payload.expert ?? null,
-    discipline: payload.discipline ?? null,
-    outcomes: payload.outcomes ?? [],
-    duration: payload.duration ?? null,
-    price: payload.price ?? null,
-    status: payload.status,
-    status_label: payload.status_label ?? null,
-    has_replay: payload.has_replay ?? false,
-    scheduled_at: payload.scheduled_at ?? null,
-    join_url: payload.join_url ?? null,
-    replay_url: payload.replay_url ?? null,
-    zoom_webinar_id: payload.zoom_webinar_id ?? null,
-    zoom_host_id: payload.zoom_host_id ?? null,
-    zoom_start_url: payload.zoom_start_url ?? null,
-  };
-  const { data, error } = await supabase.from('webinars').insert(insert as any).select('*').single();
-  if (error) return { data: null, error: error.message };
-  return { data: rowToWebinar(data as WebinarsRow, false), error: null };
-}
-
-export async function updateWebinar(
-  id: string,
-  payload: {
-    slug?: string;
-    title?: string;
-    expert?: string | null;
-    discipline?: string | null;
-    outcomes?: string[];
-    duration?: string | null;
-    price?: string | null;
-    status?: WebinarStatus;
-    status_label?: string | null;
-    has_replay?: boolean;
-    scheduled_at?: string | null;
-    join_url?: string | null;
-    replay_url?: string | null;
-    zoom_webinar_id?: string | null;
-    zoom_host_id?: string | null;
-    zoom_start_url?: string | null;
-  }
-): Promise<{ data: Webinar | null; error: string | null }> {
-  const supabase = await createServerClient();
-  const update: WebinarsUpdate = {
-    ...(payload.slug !== undefined && { slug: payload.slug }),
-    ...(payload.title !== undefined && { title: payload.title }),
-    ...(payload.expert !== undefined && { expert: payload.expert }),
-    ...(payload.discipline !== undefined && { discipline: payload.discipline }),
-    ...(payload.outcomes !== undefined && { outcomes: payload.outcomes as Json }),
-    ...(payload.duration !== undefined && { duration: payload.duration }),
-    ...(payload.price !== undefined && { price: payload.price }),
-    ...(payload.status !== undefined && { status: payload.status }),
-    ...(payload.status_label !== undefined && { status_label: payload.status_label }),
-    ...(payload.has_replay !== undefined && { has_replay: payload.has_replay }),
-    ...(payload.scheduled_at !== undefined && { scheduled_at: payload.scheduled_at }),
-    ...(payload.join_url !== undefined && { join_url: payload.join_url }),
-    ...(payload.replay_url !== undefined && { replay_url: payload.replay_url }),
-    ...(payload.zoom_webinar_id !== undefined && { zoom_webinar_id: payload.zoom_webinar_id }),
-    ...(payload.zoom_host_id !== undefined && { zoom_host_id: payload.zoom_host_id }),
-    ...(payload.zoom_start_url !== undefined && { zoom_start_url: payload.zoom_start_url }),
-  };
-  const { data, error } = await supabase
-    .from('webinars')
-    .update(update as never)
-    .eq('id', id)
-    .select('*')
-    .single();
-  if (error) return { data: null, error: error.message };
-  return { data: rowToWebinar(data as WebinarsRow, false), error: null };
-}
-
-export async function deleteWebinar(id: string): Promise<{ error: string | null }> {
-  const supabase = await createServerClient();
-  const { error } = await supabase.from('webinars').delete().eq('id', id);
-  return { error: error?.message ?? null };
 }
 
 export async function registerUserForWebinar(

@@ -1,4 +1,5 @@
 import { siteConfig } from '@/config/site';
+import { greetingName } from '@/lib/auth/names';
 
 export interface VerificationEmailParams {
   verifyUrl: string;
@@ -6,7 +7,7 @@ export interface VerificationEmailParams {
 }
 
 export function getVerificationEmailHtml({ verifyUrl, fullName }: VerificationEmailParams): string {
-  const name = fullName?.trim() || 'there';
+  const name = greetingName(fullName);
 
   return `
 <!DOCTYPE html>

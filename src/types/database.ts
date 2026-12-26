@@ -165,8 +165,15 @@ export interface LearningCaseStudiesRow {
   slug: string;
   title: string;
   description: string | null;
+  cover_image_url: string | null;
   outcome_title: string | null;
   outcome_body: string | null;
+  outcome_image_url: string | null;
+  estimated_time: string | null;
+  difficulty: string | null;
+  specialty: string | null;
+  quiz_questions: Json | null;
+  pass_threshold_percent: number;
   sort_order: number;
   created_at: string;
   updated_at: string;
@@ -178,6 +185,8 @@ export interface LearningCaseStudyStepsRow {
   step_key: string;
   title: string;
   narrative: string | null;
+  image_url: string | null;
+  image_alt: string | null;
   sort_order: number;
   created_at: string;
   updated_at: string;
@@ -239,6 +248,15 @@ export interface UserContentQuizAttemptsRow {
   completed_at: string;
 }
 
+export interface UserCaseStudyQuizAttemptsRow {
+  id: string;
+  user_id: string;
+  case_study_id: string;
+  score_percent: number;
+  passed: boolean;
+  completed_at: string;
+}
+
 export type NotificationType = 'webinar' | 'module' | 'lesson' | 'content' | 'case_study';
 
 export interface NotificationsRow {
@@ -292,6 +310,7 @@ export interface Database {
       user_quiz_attempts: { Row: UserQuizAttemptsRow; Insert: Partial<UserQuizAttemptsRow>; Update: Partial<UserQuizAttemptsRow> };
       user_module_certifications: { Row: UserModuleCertificationsRow; Insert: Partial<UserModuleCertificationsRow>; Update: Partial<UserModuleCertificationsRow> };
       user_content_quiz_attempts: { Row: UserContentQuizAttemptsRow; Insert: Partial<UserContentQuizAttemptsRow>; Update: Partial<UserContentQuizAttemptsRow> };
+      user_case_study_quiz_attempts: { Row: UserCaseStudyQuizAttemptsRow; Insert: Partial<UserCaseStudyQuizAttemptsRow>; Update: Partial<UserCaseStudyQuizAttemptsRow> };
       notifications: { Row: NotificationsRow; Insert: Partial<NotificationsRow>; Update: Partial<NotificationsRow> };
       notification_reads: { Row: NotificationReadsRow; Insert: Partial<NotificationReadsRow>; Update: Partial<NotificationReadsRow> };
       email_preferences: { Row: EmailPreferencesRow; Insert: Partial<EmailPreferencesRow>; Update: Partial<EmailPreferencesRow> };

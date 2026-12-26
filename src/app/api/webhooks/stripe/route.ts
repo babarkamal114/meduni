@@ -94,7 +94,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const userId = paymentIntent.metadata?.user_id;
 
     if (slug && typeof slug === 'string' && userId && typeof userId === 'string') {
-      const webinar = await getWebinarBySlug(slug);
+      const webinar = await getWebinarBySlug(slug, true);
       if (webinar) {
         const { getWebinarRegistration, registerUserForWebinarAsAdmin } = await import('@/lib/data/webinars');
         const existing = await getWebinarRegistration(userId, webinar.id);

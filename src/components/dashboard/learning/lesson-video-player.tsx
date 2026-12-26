@@ -1,170 +1,190 @@
 'use client';
 
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import ReactPlayer from 'react-player';
-import { Maximize, Pause, Play, Volume2, VolumeX } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { FORGET } from '@/lib/utils/video-memory';
+import { AppIcon } from '../app-icon';
 
-interface LessonVideoPlayerProps {
-  url: string;
-}
+const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 
-interface ProgressState {
-  playedSeconds: number;
-  loadedSeconds: number;
-}
-
-function formatTime(totalSeconds: number): string {
-  if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) return '00:00';
-  const whole = Math.floor(totalSeconds);
+function clock(seconds: number): string {
+  const whole = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
+  const two = (value: number): string => String(value).padStart(2, '0');
   const hours = Math.floor(whole / 3600);
-  const minutes = Math.floor((whole % 3600) / 60);
-  const seconds = whole % 60;
-  if (hours > 0) {
-    return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-  }
-  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  return `${hours ? `${hours}:${two(Math.floor((whole % 3600) / 60))}` : Math.floor(whole / 60)}:${two(whole % 60)}`;
 }
 
-export function LessonVideoPlayer({ url }: LessonVideoPlayerProps): React.ReactElement {
-  const playerRef = useRef<HTMLVideoElement | null>(null);
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [isMuted, setIsMuted] = useState(false);
-  const [volume, setVolume] = useState(0.8);
-  const [playbackRate, setPlaybackRate] = useState(1);
-  const [durationSeconds, setDurationSeconds] = useState(0);
-  const [progress, setProgress] = useState<ProgressState>({ playedSeconds: 0, loadedSeconds: 0 });
+function read(key: string): number {
+  try {
+    if (window.localStorage.getItem(FORGET)) return 0;
+    return Number(window.localStorage.getItem(key)) || 0;
+  } catch {
+    return 0;
+  }
+}
 
-  const playedPercent = useMemo(() => {
-    if (!durationSeconds) return 0;
-    return Math.min(100, Math.max(0, (progress.playedSeconds / durationSeconds) * 100));
-  }, [durationSeconds, progress.playedSeconds]);
+function write(key: string, value: number): void {
+  try {
+    if (window.localStorage.getItem(FORGET)) return;
+    window.localStorage.setItem(key, String(value));
+  } catch {
+    // Private browsing: the video just starts from the beginning next time.
+  }
+}
 
-  const loadedPercent = useMemo(() => {
-    if (!durationSeconds) return 0;
-    return Math.min(100, Math.max(0, (progress.loadedSeconds / durationSeconds) * 100));
-  }, [durationSeconds, progress.loadedSeconds]);
+/** YouTube and Vimeo store things in the browser as soon as they load, so they wait to be asked. */
+const outsider = (url: string): string | null => (/youtu\.?be/i.test(url) ? 'YouTube' : /vimeo\.com/i.test(url) ? 'Vimeo' : null);
 
-  const handleTogglePlay = useCallback(() => {
-    setIsPlaying((prev) => !prev);
+/** Video with speed control. Remembers the place on this device and picks up from it. */
+export function LessonVideoPlayer({ url, storageId }: { url: string; storageId: string }): React.ReactElement {
+  const placeKey = `meduni:place:${storageId}`;
+  const media = useRef<HTMLVideoElement | null>(null);
+  const frame = useRef<HTMLDivElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [duration, setDuration] = useState(0);
+  const [time, setTime] = useState(0);
+  const [resume, setResume] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const host = outsider(url);
+  const [isAllowed, setIsAllowed] = useState(!host);
+  const saved = useRef(0);
+
+  useEffect(() => {
+    setResume(read(placeKey));
+    setSpeed(read('meduni:speed') || 1);
+  }, [placeKey]);
+
+  const seek = useCallback((to: number) => {
+    if (!media.current) return;
+    media.current.currentTime = to;
+    setTime(to);
   }, []);
 
-  const handleSeek = useCallback((nextSeconds: number) => {
-    if (!playerRef.current) return;
-    playerRef.current.currentTime = nextSeconds;
-    setProgress((prev) => ({ ...prev, playedSeconds: nextSeconds }));
-  }, []);
+  const onTime = (event: React.SyntheticEvent<HTMLVideoElement>): void => {
+    const now = event.currentTarget.currentTime;
+    setTime(now);
+    if (Math.abs(now - saved.current) < 4) return;
+    saved.current = now;
+    // Finished, or as good as: start from the beginning next time.
+    write(placeKey, duration && now > duration - 15 ? 0 : now);
+  };
 
-  const handleRequestFullscreen = useCallback(async () => {
-    if (!containerRef.current?.requestFullscreen) return;
-    try {
-      await containerRef.current.requestFullscreen();
-    } catch {
-      // Ignore fullscreen errors caused by browser restrictions.
-    }
-  }, []);
+  const onKeyDown = (event: React.KeyboardEvent): void => {
+    if ((event.target as HTMLElement).closest('select, input, button') && event.key === ' ') return;
+    if (event.key === ' ' || event.key === 'k') setPlaying((now) => !now);
+    else if (event.key === 'ArrowLeft') seek(Math.max(0, time - 10));
+    else if (event.key === 'ArrowRight') seek(Math.min(duration, time + 10));
+    else if (event.key === 'm') setMuted((now) => !now);
+    else return;
+    event.preventDefault();
+  };
 
-  const handleDurationChange = useCallback((event: React.SyntheticEvent<HTMLVideoElement>) => {
-    setDurationSeconds(event.currentTarget.duration || 0);
-  }, []);
+  if (failed) {
+    return (
+      <p className="app-notice" role="alert">
+        This video could not be loaded. Refresh the page, or <a href="/contact">tell us</a> if it keeps happening.
+      </p>
+    );
+  }
 
-  const handleProgressUpdate = useCallback((event: React.SyntheticEvent<HTMLVideoElement>) => {
-    const media = event.currentTarget;
-    const loadedSeconds =
-      media.buffered.length > 0 ? media.buffered.end(media.buffered.length - 1) : 0;
-
-    setProgress({
-      playedSeconds: media.currentTime,
-      loadedSeconds,
-    });
-  }, []);
+  if (!isAllowed) {
+    return (
+      <div className="app-video is-waiting">
+        <button
+          type="button"
+          onClick={() => {
+            setIsAllowed(true);
+            setPlaying(true);
+          }}
+        >
+          <AppIcon name="play" size={40} />
+          Play video
+        </button>
+        <p>
+          This plays from {host}, which may store cookies. <a href="/cookies">About cookies</a>
+        </p>
+      </div>
+    );
+  }
 
   return (
-    <div ref={containerRef} className="rounded-xl overflow-hidden border border-black/5 bg-black mb-6">
-      <div className="relative aspect-video">
+    <div ref={frame} className="app-video" onKeyDown={onKeyDown}>
+      <div>
         <ReactPlayer
-          ref={playerRef}
+          ref={media}
           src={url}
           width="100%"
           height="100%"
           controls={false}
-          playing={isPlaying}
-          muted={isMuted}
-          volume={isMuted ? 0 : volume}
-          playbackRate={playbackRate}
-          onDurationChange={handleDurationChange}
-          onTimeUpdate={handleProgressUpdate}
-          onProgress={handleProgressUpdate}
-          className="bg-black"
+          playing={playing}
+          muted={muted}
+          playbackRate={speed}
+          playsInline
+          onDurationChange={(event) => setDuration(event.currentTarget.duration || 0)}
+          onTimeUpdate={onTime}
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+          onEnded={() => {
+            setPlaying(false);
+            write(placeKey, 0);
+            window.dispatchEvent(new Event('meduni:watched'));
+          }}
+          onError={() => setFailed(true)}
         />
-      </div>
-
-      <div className="space-y-3 bg-slate-950/90 p-3">
-        <div className="relative h-2 rounded-full bg-slate-700/70">
-          <div
-            className="absolute left-0 top-0 h-2 rounded-full bg-slate-500/60"
-            style={{ width: `${loadedPercent}%` }}
-          />
-          <div
-            className="absolute left-0 top-0 h-2 rounded-full bg-teal-500"
-            style={{ width: `${playedPercent}%` }}
-          />
-          <input
-            type="range"
-            min={0}
-            max={durationSeconds || 0}
-            step={0.1}
-            value={Math.min(progress.playedSeconds, durationSeconds || 0)}
-            onChange={(event) => handleSeek(Number(event.target.value))}
-            className="absolute inset-0 h-2 w-full cursor-pointer opacity-0"
-            aria-label="Seek video"
-          />
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 text-white">
-          <Button type="button" size="sm" variant="secondary" onClick={handleTogglePlay}>
-            {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-          </Button>
-          <Button type="button" size="sm" variant="secondary" onClick={() => setIsMuted((prev) => !prev)}>
-            {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-          </Button>
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.01}
-            value={isMuted ? 0 : volume}
-            onChange={(event) => {
-              const nextVolume = Number(event.target.value);
-              setVolume(nextVolume);
-              if (nextVolume > 0 && isMuted) setIsMuted(false);
+        {!playing && time === 0 && resume > 20 ? (
+          <button
+            type="button"
+            className="app-resume"
+            onClick={() => {
+              seek(resume);
+              setPlaying(true);
             }}
-            className="h-2 w-24 cursor-pointer accent-teal-500"
-            aria-label="Volume"
-          />
-
-          <div className="text-xs text-slate-200 tabular-nums ml-1">
-            {formatTime(progress.playedSeconds)} / {formatTime(durationSeconds)}
-          </div>
-
-          <select
-            value={playbackRate}
-            onChange={(event) => setPlaybackRate(Number(event.target.value))}
-            className="ml-auto rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-white"
-            aria-label="Playback speed"
           >
-            <option value={0.75}>0.75x</option>
-            <option value={1}>1x</option>
-            <option value={1.25}>1.25x</option>
-            <option value={1.5}>1.5x</option>
-            <option value={2}>2x</option>
-          </select>
-
-          <Button type="button" size="sm" variant="secondary" onClick={handleRequestFullscreen}>
-            <Maximize className="h-4 w-4" />
-          </Button>
-        </div>
+            <AppIcon name="play" /> Carry on from {clock(resume)}
+          </button>
+        ) : null}
+      </div>
+      <div className="app-video-bar">
+        <button type="button" onClick={() => setPlaying(!playing)} aria-label={playing ? 'Pause' : 'Play'}>
+          <AppIcon name={playing ? 'pause' : 'play'} />
+        </button>
+        <button type="button" onClick={() => setMuted(!muted)} aria-label={muted ? 'Turn sound on' : 'Mute'}>
+          <AppIcon name={muted ? 'mute' : 'volume'} />
+        </button>
+        <input
+          type="range"
+          min={0}
+          max={duration || 1}
+          step={1}
+          value={Math.min(time, duration || 1)}
+          aria-label="Position"
+          aria-valuetext={`${clock(time)} of ${clock(duration)}`}
+          style={{ '--at': `${duration ? (time / duration) * 100 : 0}%` } as React.CSSProperties}
+          onChange={(event) => seek(Number(event.target.value))}
+        />
+        <span>
+          {clock(time)} / {clock(duration)}
+        </span>
+        <select
+          value={speed}
+          aria-label="Speed"
+          onChange={(event) => {
+            const next = Number(event.target.value);
+            setSpeed(next);
+            write('meduni:speed', next);
+          }}
+        >
+          {SPEEDS.map((value) => (
+            <option key={value} value={value}>
+              {value}×
+            </option>
+          ))}
+        </select>
+        <button type="button" aria-label="Full screen" onClick={() => void frame.current?.requestFullscreen?.().catch(() => undefined)}>
+          <AppIcon name="expand" />
+        </button>
       </div>
     </div>
   );

@@ -1,360 +1,257 @@
 'use server';
 
-import type { Json } from '@/types/database';
-import { redirect } from 'next/navigation';
+import { randomUUID } from 'crypto';
 import { revalidatePath } from 'next/cache';
+import { freeSlug, nextPosition, saveError } from '@/lib/admin/slugs';
 import { requireAdmin } from '@/lib/auth/requireAdmin';
+import { getAdminCourse } from '@/lib/data/admin';
+import { setDraft } from '@/lib/data/drafts';
+import { createAdminClient } from '@/lib/supabase/admin';
 import {
-  createModule as createModuleDb,
-  updateModule as updateModuleDb,
-  deleteModule as deleteModuleDb,
-  createLesson as createLessonDb,
-  updateLesson as updateLessonDb,
-  deleteLesson as deleteLessonDb,
-  createCaseStudy as createCaseStudyDb,
-  updateCaseStudy as updateCaseStudyDb,
-  deleteCaseStudy as deleteCaseStudyDb,
-  getModuleById,
-} from '@/lib/data/learning';
-import { createNotification } from '@/lib/data/notifications';
-import { titleToSlug } from '@/lib/utils/slug';
-import { moduleSchema, lessonSchema, caseStudySchema, formatZodFieldErrors } from '@/lib/validations/admin';
+  caseSchema,
+  courseSchema,
+  formatZodFieldErrors,
+  lessonSchema,
+  moduleSchema,
+  questionError,
+  type CaseInput,
+  type CourseInput,
+  type LessonInput,
+  type ModuleInput,
+} from '@/lib/validations/admin';
 import type { AdminActionResult } from '@/types/actions';
+import type { ZodError } from 'zod';
 
-function parseLessonQuizFormData(formData: FormData): Json | null {
-  const countRaw = formData.get('quiz_question_count');
-  const count = Math.min(50, Math.max(1, parseInt(String(countRaw ?? 1), 10) || 1));
-  const questions: { id: string; question: string; options: { id: string; label: string; correct: boolean }[] }[] = [];
-  for (let n = 1; n <= count; n++) {
-    const questionText = (formData.get(`question_${n}`) as string)?.trim();
-    if (!questionText) continue;
-    const optionCountRaw = formData.get(`q${n}_option_count`);
-    const optionCount = Math.min(6, Math.max(2, parseInt(String(optionCountRaw ?? 2), 10) || 2));
-    const options: { id: string; label: string; correct: boolean }[] = [];
-    for (let optionIndex = 1; optionIndex <= optionCount; optionIndex++) {
-      const label = (formData.get(`q${n}_option_${optionIndex}_label`) as string)?.trim();
-      if (!label) continue;
-      options.push({
-        id: String.fromCharCode(96 + optionIndex),
-        label,
-        correct: formData.get(`q${n}_option_${optionIndex}_correct`) === 'on',
-      });
-    }
-    if (options.length < 2) continue;
-    questions.push({
-      id: `q${n}`,
-      question: questionText,
-      options,
-    });
-  }
-  if (questions.length === 0) return null;
-  return questions as Json;
+const refresh = (): void => revalidatePath('/', 'layout');
+
+function invalid(error: ZodError): AdminActionResult {
+  return { success: false, error: questionError(error) ?? 'Some details need fixing.', fieldErrors: formatZodFieldErrors(error) };
 }
 
-export async function createModule(_prev: unknown, formData: FormData): Promise<AdminActionResult> {
-  await requireAdmin();
-  const raw = {
-    title: ((formData.get('title') as string) ?? '').trim(),
-    description: ((formData.get('description') as string) ?? '').trim(),
-    pass_threshold_percent: formData.get('pass_threshold_percent') ? parseInt(String(formData.get('pass_threshold_percent')), 10) : 80,
-  };
-  const parsed = moduleSchema.safeParse(raw);
-  if (!parsed.success) {
-    return { success: false, error: 'Please fix the errors below.', fieldErrors: formatZodFieldErrors(parsed.error) };
-  }
-  const { title, description, pass_threshold_percent } = parsed.data;
-  const slug = titleToSlug(title);
-  if (!slug) return { success: false, error: 'Title must contain at least one letter or number.' };
-  const { id, error } = await createModuleDb({ slug, title, description: description || undefined, pass_threshold_percent });
-  if (error) return { success: false, error };
-  await createNotification({
-    type: 'module',
-    title: `New module: ${title}`,
-    link: `/dashboard/learning/module/${slug}`,
-    reference_id: id,
-  });
-  try {
-    const { sendMarketingEmailToAll } = await import('@/lib/email/send-marketing-email');
-    await sendMarketingEmailToAll({
-      contentType: 'module',
-      contentTitle: title,
-      contentDescription: description || undefined,
-      ctaUrl: `/dashboard/learning/module/${slug}`,
-      ctaLabel: 'Start Learning',
-    });
-  } catch (err) {
-    console.error('[marketing-email] module email failed:', err);
-  }
-  redirect(`/admin/learning/modules/${id}/lessons?module_created=1`);
-}
-
-export async function updateModule(_prev: unknown, formData: FormData): Promise<AdminActionResult> {
-  await requireAdmin();
-  const id = formData.get('id') as string;
-  if (!id) return { success: false, error: 'Missing id' };
-  const raw = {
-    title: ((formData.get('title') as string) ?? '').trim(),
-    description: ((formData.get('description') as string) ?? '').trim(),
-    pass_threshold_percent: formData.get('pass_threshold_percent') ? parseInt(String(formData.get('pass_threshold_percent')), 10) : 80,
-  };
-  const parsed = moduleSchema.safeParse(raw);
-  if (!parsed.success) {
-    return { success: false, error: 'Please fix the errors below.', fieldErrors: formatZodFieldErrors(parsed.error) };
-  }
-  const { title, description, pass_threshold_percent } = parsed.data;
-  const slug = ((formData.get('slug') as string) ?? '').trim().toLowerCase().replace(/\s+/g, '-') || titleToSlug(title);
-  const updatePayload: { slug: string; title: string; description?: string; pass_threshold_percent?: number } = {
-    slug,
-    title,
-    description: description || undefined,
-    pass_threshold_percent,
-  };
-  const { error } = await updateModuleDb(id, updatePayload);
-  if (error) return { success: false, error };
-  redirect('/admin/learning/modules?updated=1');
-}
-
-export async function createLesson(
-  _prev: unknown,
-  formData: FormData
-): Promise<AdminActionResult> {
-  await requireAdmin();
-  const moduleId = formData.get('moduleId') as string;
-  if (!moduleId) return { success: false, error: 'Missing moduleId' };
-  const raw = {
-    title: ((formData.get('title') as string) ?? '').trim(),
-    stepType: (formData.get('stepType') as string) === 'quiz' ? 'quiz' as const : 'content' as const,
-    duration: ((formData.get('duration') as string) ?? '').trim(),
-    body: ((formData.get('body') as string) ?? '').trim(),
-    hasVideo: formData.get('hasVideo') === 'on' || formData.get('hasVideo') === 'true',
-    videoUrl: ((formData.get('videoUrl') as string) ?? '').trim(),
-    videoDuration: ((formData.get('videoDuration') as string) ?? '').trim(),
-  };
-  const parsed = lessonSchema.safeParse(raw);
-  if (!parsed.success) {
-    return { success: false, error: 'Please fix the errors below.', fieldErrors: formatZodFieldErrors(parsed.error) };
-  }
-  const { title, stepType, duration, body, hasVideo, videoUrl, videoDuration } = parsed.data;
-  const quiz_questions = stepType === 'quiz' ? parseLessonQuizFormData(formData) : undefined;
-  if (stepType === 'quiz' && !quiz_questions) {
-    return { success: false, error: 'At least one question with two options and a correct answer is required.' };
-  }
-  const { error } = await createLessonDb({
-    module_id: moduleId,
-    title,
-    duration: duration || undefined,
-    body: body || undefined,
-    has_video: hasVideo,
-    video_url: videoUrl || undefined,
-    video_duration: videoDuration || undefined,
-    lesson_type: stepType,
-    quiz_questions: quiz_questions ?? undefined,
-  });
-  if (error) return { success: false, error };
-  const moduleData = await getModuleById(moduleId);
-  if (moduleData) {
-    await createNotification({
-      type: 'lesson',
-      title: stepType === 'quiz' ? `New quiz: ${title}` : `New lesson: ${title}`,
-      link: `/dashboard/learning/module/${moduleData.slug}`,
-      reference_id: moduleId,
-    });
-    try {
-      const { sendMarketingEmailToAll } = await import('@/lib/email/send-marketing-email');
-      await sendMarketingEmailToAll({
-        contentType: 'lesson',
-        contentTitle: title,
-        ctaUrl: `/dashboard/learning/module/${moduleData.slug}`,
-        ctaLabel: stepType === 'quiz' ? 'Take the Quiz' : 'View Lesson',
-      });
-    } catch (err) {
-      console.error('[marketing-email] lesson email failed:', err);
-    }
-  }
-  redirect(`/admin/learning/modules/${moduleId}/lessons?created=1`);
-}
-
-export async function updateLesson(
-  _prev: unknown,
-  formData: FormData
-): Promise<AdminActionResult> {
-  await requireAdmin();
-  const moduleId = formData.get('moduleId') as string;
-  const lessonId = formData.get('lessonId') as string;
-  if (!moduleId || !lessonId) return { success: false, error: 'Missing moduleId or lessonId' };
-  const raw = {
-    title: ((formData.get('title') as string) ?? '').trim(),
-    stepType: (formData.get('stepType') as string) === 'quiz' ? 'quiz' as const : 'content' as const,
-    duration: ((formData.get('duration') as string) ?? '').trim(),
-    body: ((formData.get('body') as string) ?? '').trim(),
-    hasVideo: formData.get('hasVideo') === 'on' || formData.get('hasVideo') === 'true',
-    videoUrl: ((formData.get('videoUrl') as string) ?? '').trim(),
-    videoDuration: ((formData.get('videoDuration') as string) ?? '').trim(),
-  };
-  const parsed = lessonSchema.safeParse(raw);
-  if (!parsed.success) {
-    return { success: false, error: 'Please fix the errors below.', fieldErrors: formatZodFieldErrors(parsed.error) };
-  }
-  const { title, stepType, duration, body, hasVideo, videoUrl, videoDuration } = parsed.data;
-  const quiz_questions = stepType === 'quiz' ? parseLessonQuizFormData(formData) : undefined;
-  if (stepType === 'quiz' && !quiz_questions) {
-    return { success: false, error: 'At least one question with two options and a correct answer is required.' };
-  }
-  const payload: {
-    title: string;
-    duration?: string;
-    body?: string;
-    has_video: boolean;
-    video_url?: string;
-    video_duration?: string;
-    lesson_type: 'content' | 'quiz';
-    quiz_questions?: Json | null;
-  } = {
-    title,
-    duration: duration || undefined,
-    body: body || undefined,
-    has_video: hasVideo,
-    video_url: videoUrl || undefined,
-    video_duration: videoDuration || undefined,
-    lesson_type: stepType,
-  };
-  if (stepType === 'quiz') payload.quiz_questions = quiz_questions ?? null;
-  else payload.quiz_questions = null;
-  const { error } = await updateLessonDb(lessonId, payload);
-  if (error) return { success: false, error };
-  redirect(`/admin/learning/modules/${moduleId}/lessons?updated=1`);
-}
-
-export async function createCaseStudy(
-  _prev: unknown,
-  formData: FormData
-): Promise<AdminActionResult> {
-  await requireAdmin();
-  const raw = {
-    slug: ((formData.get('slug') as string) ?? '').trim().toLowerCase().replace(/\s+/g, '-'),
-    title: ((formData.get('title') as string) ?? '').trim(),
-    description: ((formData.get('description') as string) ?? '').trim(),
-    outcome_title: ((formData.get('outcome_title') as string) ?? '').trim(),
-    outcome_body: ((formData.get('outcome_body') as string) ?? '').trim(),
-  };
-  const parsed = caseStudySchema.safeParse(raw);
-  if (!parsed.success) {
-    return { success: false, error: 'Please fix the errors below.', fieldErrors: formatZodFieldErrors(parsed.error) };
-  }
-  const { slug, title, description, outcome_title, outcome_body } = parsed.data;
-  const stepsJson = formData.get('steps') as string | null;
-  let steps: { step_key: string; title: string; narrative?: string; choices: { label: string; next_step_key: string; correct?: boolean }[] }[] = [];
-  if (stepsJson) {
-    try {
-      steps = JSON.parse(stepsJson) as typeof steps;
-    } catch {
-      // ignore
-    }
-  }
-  const { id, error } = await createCaseStudyDb({
-    slug,
-    title,
-    description: description || undefined,
-    outcome_title: outcome_title || undefined,
-    outcome_body: outcome_body || undefined,
-    steps: steps.length ? steps : undefined,
-  });
-  if (error) return { success: false, error };
-  if (id) {
-    await createNotification({
-      type: 'case_study',
-      title: `New case study: ${title}`,
-      link: `/dashboard/learning/case-study/${id}`,
-      reference_id: id,
-    });
-    try {
-      const { sendMarketingEmailToAll } = await import('@/lib/email/send-marketing-email');
-      await sendMarketingEmailToAll({
-        contentType: 'case study',
-        contentTitle: title,
-        contentDescription: description || undefined,
-        ctaUrl: `/dashboard/learning/case-study/${id}`,
-        ctaLabel: 'Explore Case Study',
-      });
-    } catch (err) {
-      console.error('[marketing-email] case study email failed:', err);
-    }
-  }
-  redirect('/admin/learning/case-studies?created=1');
-}
-
-export async function updateCaseStudy(
-  _prev: unknown,
-  formData: FormData
-): Promise<AdminActionResult> {
-  await requireAdmin();
-  const id = formData.get('id') as string;
-  if (!id) return { success: false, error: 'Missing id' };
-  const raw = {
-    slug: ((formData.get('slug') as string) ?? '').trim().toLowerCase().replace(/\s+/g, '-'),
-    title: ((formData.get('title') as string) ?? '').trim(),
-    description: ((formData.get('description') as string) ?? '').trim(),
-    outcome_title: ((formData.get('outcome_title') as string) ?? '').trim(),
-    outcome_body: ((formData.get('outcome_body') as string) ?? '').trim(),
-  };
-  const parsed = caseStudySchema.safeParse(raw);
-  if (!parsed.success) {
-    return { success: false, error: 'Please fix the errors below.', fieldErrors: formatZodFieldErrors(parsed.error) };
-  }
-  const { slug, title, description, outcome_title, outcome_body } = parsed.data;
-  const stepsJson = formData.get('steps') as string | null;
-  let steps: { step_key: string; title: string; narrative?: string; choices: { label: string; next_step_key: string; correct?: boolean }[] }[] = [];
-  if (stepsJson) {
-    try {
-      steps = JSON.parse(stepsJson) as typeof steps;
-    } catch {
-      // ignore
-    }
-  }
-  const { error } = await updateCaseStudyDb(id, {
-    slug,
-    title,
-    description: description || undefined,
-    outcome_title: outcome_title || undefined,
-    outcome_body: outcome_body || undefined,
-    steps: steps.length ? steps : undefined,
-  });
-  if (error) return { success: false, error };
-  redirect('/admin/learning/case-studies?updated=1');
-}
-
-export async function deleteModule(id: string): Promise<void> {
-  await requireAdmin();
-  if (!id) return;
-  const { error } = await deleteModuleDb(id);
+/** Adds a row as a draft. The id goes on the draft list first, so it is never briefly public. */
+async function insertDraft(table: string, row: Record<string, unknown>): Promise<AdminActionResult> {
+  const id = randomUUID();
+  const hidden = await setDraft([id], true);
+  if (hidden.error) return saveError({ message: hidden.error });
+  const { error } = await (createAdminClient() as any).from(table).insert({ id, ...row });
   if (error) {
-    redirect('/admin/learning/modules?delete_error=1');
+    await setDraft([id], false);
+    return saveError(error);
   }
-  revalidatePath('/admin/learning/modules');
-  revalidatePath('/dashboard/learning');
-  redirect('/admin/learning/modules?deleted=1');
+  return { success: true, id };
 }
 
-export async function deleteLesson(moduleId: string, lessonId: string): Promise<void> {
+export async function saveCourse(id: string | null, input: CourseInput): Promise<AdminActionResult> {
   await requireAdmin();
-  if (!moduleId || !lessonId) return;
-  const { error } = await deleteLessonDb(lessonId);
-  if (error) {
-    redirect(`/admin/learning/modules/${moduleId}/lessons?delete_error=1`);
+  const parsed = courseSchema.safeParse(input);
+  if (!parsed.success) return invalid(parsed.error);
+  const { title, slug, description, coverUrl, lockMode } = parsed.data;
+  const row = { title, description: description || null, cover_url: coverUrl || null, lock_mode: lockMode };
+  if (!id) {
+    const made = await insertDraft('learning_courses', { ...row, slug: await freeSlug('learning_courses', title), sort_order: await nextPosition('learning_courses') });
+    refresh();
+    return made;
   }
-  revalidatePath(`/admin/learning/modules/${moduleId}/lessons`);
-  revalidatePath('/dashboard/learning');
-  redirect(`/admin/learning/modules/${moduleId}/lessons?deleted=1`);
+  const { error } = await (createAdminClient() as any)
+    .from('learning_courses')
+    .update({ ...row, ...(slug && { slug }) })
+    .eq('id', id);
+  if (error) return saveError(error);
+  refresh();
+  return { success: true, id };
 }
 
-export async function deleteCaseStudy(id: string): Promise<void> {
+/** Adds a module to a course from just its title. */
+export async function addModule(courseId: string, title: string): Promise<AdminActionResult> {
   await requireAdmin();
-  if (!id) return;
-  const { error } = await deleteCaseStudyDb(id);
-  if (error) {
-    redirect('/admin/learning/case-studies?delete_error=1');
+  const parsed = moduleSchema.safeParse({ title, slug: '', description: '', passPercent: 80 });
+  if (!parsed.success) return invalid(parsed.error);
+  const made = await insertDraft('learning_modules', {
+    course_id: courseId,
+    title: parsed.data.title,
+    slug: await freeSlug('learning_modules', parsed.data.title),
+    pass_threshold_percent: 80,
+    sort_order: await nextPosition('learning_modules', (query) => query.eq('course_id', courseId)),
+  });
+  refresh();
+  return made;
+}
+
+/** Puts a module at the end of a course, or a lesson at the end of a module. */
+export async function moveTo(kind: 'module' | 'lesson', id: string, parentId: string): Promise<AdminActionResult> {
+  await requireAdmin();
+  const [table, column] = kind === 'module' ? ['learning_modules', 'course_id'] : ['learning_lessons', 'module_id'];
+  const { error } = await (createAdminClient() as any)
+    .from(table)
+    .update({ [column]: parentId, sort_order: await nextPosition(table, (query) => query.eq(column, parentId)) })
+    .eq('id', id);
+  if (error) return saveError(error);
+  refresh();
+  return { success: true };
+}
+
+/** Publishes a course together with every module and lesson in it. */
+export async function publishCourse(id: string): Promise<AdminActionResult> {
+  const course = await getAdminCourse(id);
+  if (!course) return { success: false, error: 'This course has been deleted.' };
+  const unfinished = course.modules.flatMap((module) => module.lessons.filter((lesson) => lesson.isDraft && lesson.issues.length > 0));
+  const skip = new Set(unfinished.map((lesson) => lesson.id));
+  const ids = [id, ...course.modules.flatMap((module) => [module.id, ...module.lessons.map((lesson) => lesson.id)])].filter((entry) => !skip.has(entry));
+  const { error } = await setDraft(ids, false);
+  if (error) return saveError({ message: error });
+  refresh();
+  return {
+    success: true,
+    notice: skip.size ? `Published, except ${skip.size} unfinished ${skip.size === 1 ? 'lesson' : 'lessons'} that stayed in drafts.` : 'Published. Learners can see the whole course now.',
+  };
+}
+
+export async function saveModule(id: string, input: ModuleInput): Promise<AdminActionResult> {
+  await requireAdmin();
+  const parsed = moduleSchema.safeParse(input);
+  if (!parsed.success) return invalid(parsed.error);
+  const { title, slug, description, passPercent } = parsed.data;
+  const row = { title, description: description || null, pass_threshold_percent: passPercent };
+  const { error } = await (createAdminClient() as any)
+    .from('learning_modules')
+    .update({ ...row, ...(slug && { slug }) })
+    .eq('id', id);
+  if (error) return saveError(error);
+  refresh();
+  return { success: true, id };
+}
+
+export async function saveLesson(moduleId: string, id: string | null, input: LessonInput): Promise<AdminActionResult> {
+  await requireAdmin();
+  const parsed = lessonSchema.safeParse(input);
+  if (!parsed.success) return invalid(parsed.error);
+  const values = parsed.data;
+  if (values.isQuiz && values.questions.length === 0) return { success: false, error: 'Add at least one question.' };
+  const row = {
+    title: values.title,
+    lesson_type: values.isQuiz ? 'quiz' : 'content',
+    duration: values.minutes ? `${values.minutes} min` : null,
+    body: values.body || null,
+    has_video: !values.isQuiz && Boolean(values.videoUrl),
+    video_url: values.isQuiz ? null : values.videoUrl || null,
+    video_duration: !values.isQuiz && values.videoUrl && values.videoMinutes ? `${values.videoMinutes} min` : null,
+    quiz_questions: values.isQuiz ? values.questions : null,
+  };
+  if (!id) {
+    const made = await insertDraft('learning_lessons', {
+      ...row,
+      module_id: moduleId,
+      sort_order: await nextPosition('learning_lessons', (query) => query.eq('module_id', moduleId)),
+    });
+    refresh();
+    return made;
   }
-  revalidatePath('/admin/learning/case-studies');
-  revalidatePath('/dashboard/learning');
-  redirect('/admin/learning/case-studies?deleted=1');
+  const { error } = await (createAdminClient() as any).from('learning_lessons').update(row).eq('id', id);
+  if (error) return saveError(error);
+  refresh();
+  return { success: true, id };
+}
+
+export async function duplicateLesson(id: string): Promise<AdminActionResult> {
+  await requireAdmin();
+  const { data } = await (createAdminClient() as any).from('learning_lessons').select('*').eq('id', id).maybeSingle();
+  if (!data) return { success: false, error: 'This lesson has been deleted.' };
+  const { id: _id, created_at: _created, updated_at: _updated, ...row } = data as Record<string, unknown>;
+  void [_id, _created, _updated];
+  const made = await insertDraft('learning_lessons', {
+    ...row,
+    title: `${row.title} (copy)`,
+    sort_order: await nextPosition('learning_lessons', (query) => query.eq('module_id', row.module_id)),
+  });
+  refresh();
+  return made;
+}
+
+type CaseValues = ReturnType<typeof caseSchema.parse>;
+
+/** Says what is wrong with the steps, or nothing when a learner could play them through. */
+function stepProblem(steps: CaseValues['steps']): string | null {
+  const keys = new Set(steps.map((step) => step.key));
+  for (const [index, step] of steps.entries()) {
+    const name = `Step ${index + 1}`;
+    if (!step.title) return `${name} has no title.`;
+    const choices = step.choices.filter((choice) => choice.label);
+    if (choices.length === 0) return `${name} has no choices, so learners would be stuck there.`;
+    if (choices.some((choice) => choice.next !== 'outcome' && !keys.has(choice.next))) return `${name} has a choice that leads to a deleted step.`;
+    if (choices.some((choice) => choice.next === step.key)) return `${name} has a choice that leads back to itself.`;
+  }
+  return null;
+}
+
+export async function saveCase(id: string | null, input: CaseInput): Promise<AdminActionResult> {
+  await requireAdmin();
+  const parsed = caseSchema.safeParse(input);
+  if (!parsed.success) return invalid(parsed.error);
+  const values = parsed.data;
+  const problem = stepProblem(values.steps);
+  if (problem) return { success: false, error: problem };
+
+  const db = createAdminClient() as any;
+  const row = {
+    title: values.title,
+    description: values.description || null,
+    cover_image_url: values.coverImageUrl || null,
+    specialty: values.specialty || null,
+    difficulty: values.difficulty,
+    estimated_time: values.estimatedTime || null,
+    outcome_title: values.outcomeTitle || null,
+    outcome_body: values.outcomeBody || null,
+    outcome_image_url: values.outcomeImageUrl || null,
+    pass_threshold_percent: values.passPercent,
+    quiz_questions: values.questions.length ? values.questions : null,
+  };
+  let caseId = id;
+  if (caseId) {
+    const { error } = await db
+      .from('learning_case_studies')
+      .update({ ...row, ...(values.slug && { slug: values.slug }) })
+      .eq('id', caseId);
+    if (error) return saveError(error);
+  } else {
+    const made = await insertDraft('learning_case_studies', {
+      ...row,
+      slug: await freeSlug('learning_case_studies', values.title),
+      sort_order: await nextPosition('learning_case_studies'),
+    });
+    if (!made.success) return made;
+    caseId = made.id!;
+  }
+
+  // Write the new steps before removing the old ones, so a failure never loses the case.
+  const { data: old } = await db.from('learning_case_study_steps').select('id').eq('case_study_id', caseId);
+  const steps = values.steps.map((step, index) => ({
+    id: randomUUID(),
+    case_study_id: caseId,
+    step_key: step.key,
+    title: step.title,
+    narrative: step.narrative || null,
+    image_url: step.imageUrl || null,
+    image_alt: step.imageAlt || null,
+    sort_order: index,
+  }));
+  const choices = values.steps.flatMap((step, index) =>
+    step.choices
+      .filter((choice) => choice.label)
+      .map((choice, position) => ({ step_id: steps[index].id, label: choice.label, next_step_key: choice.next, correct: choice.correct, sort_order: position }))
+  );
+  if (steps.length) {
+    const added = await db.from('learning_case_study_steps').insert(steps);
+    const linked = added.error ? added : await db.from('learning_case_study_choices').insert(choices);
+    if (linked.error) {
+      await db.from('learning_case_study_steps').delete().in('id', steps.map((step) => step.id));
+      return saveError(linked.error);
+    }
+  }
+  const oldIds = ((old ?? []) as { id: string }[]).map((step) => step.id);
+  if (oldIds.length) {
+    const { error } = await db.from('learning_case_study_steps').delete().in('id', oldIds);
+    if (error) return saveError(error);
+  }
+  refresh();
+  return { success: true, id: caseId };
 }

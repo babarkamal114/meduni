@@ -1,47 +1,39 @@
+import type { Metadata } from 'next';
+import { redirect as goTo } from 'next/navigation';
 import { AuthForm } from '@/components/forms/auth-form';
+import { getUser } from '@/lib/auth/getUser';
+import { safeRedirectPath } from '@/lib/auth/safe-redirect';
 import { loginAction } from '../actions/login';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+
+export const metadata: Metadata = { title: 'Sign in' };
 
 interface SignInPageProps {
-  searchParams?: Promise<{ redirect?: string; verified?: string; error?: string }>;
+  searchParams: Promise<{ redirect?: string; verified?: string; error?: string }>;
 }
 
-const VERIFY_ERROR_MESSAGES: Record<string, string> = {
-  missing_token: 'Verification link is invalid.',
-  invalid_or_expired: 'This verification link is invalid or has expired. Please sign up again or request a new link.',
-  verification_failed: 'Verification could not be completed. Please try again.',
+const PROBLEMS: Record<string, string> = {
+  missing_token: 'That verification link is incomplete. Copy the whole link from the email.',
+  invalid_or_expired: 'That verification link has expired. Sign in and we will send you a new one.',
+  verification_failed: 'Your email could not be verified. Please try the link again.',
 };
 
 export default async function SignInPage({ searchParams }: SignInPageProps): Promise<React.ReactElement> {
-  const params = searchParams ? await searchParams : {};
-  const redirect = typeof params.redirect === 'string' ? params.redirect : undefined;
-  const verified = params.verified === '1';
-  const verifyError = typeof params.error === 'string' ? VERIFY_ERROR_MESSAGES[params.error] ?? 'Something went wrong.' : null;
+  const [params, user] = await Promise.all([searchParams, getUser()]);
+  const redirect = safeRedirectPath(params.redirect);
+  if (user?.email_verified_at) goTo(redirect ?? '/dashboard');
 
   return (
-    <div className="w-full max-w-md space-y-4">
-      {verified && (
-        <div className="rounded-md border border-green-200 bg-green-50 px-3 py-2" role="status">
-          <p className="text-sm font-medium text-green-800">Your email is verified. You can sign in now.</p>
-        </div>
-      )}
-      {verifyError && (
-        <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2" role="alert">
-          <p className="text-sm font-medium text-red-600">{verifyError}</p>
-        </div>
-      )}
-      <Card className="w-full border-0 shadow-xl lg:border">
-        <CardHeader className="space-y-1">
-          <CardTitle className="text-2xl font-bold lg:text-3xl">Sign In</CardTitle>
-          <CardDescription>
-            Sign in to your MedUni account to continue
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <AuthForm action={loginAction} mode="signin" redirect={redirect} />
-        </CardContent>
-      </Card>
-    </div>
+    <>
+      <h1>{params.verified === '1' ? 'Email verified' : 'Welcome back'}</h1>
+      <p className="mu-lead">
+        {params.verified === '1' ? 'Sign in to open your dashboard.' : redirect?.startsWith('/webinars') ? 'Sign in to get your ticket.' : 'Sign in to carry on learning.'}
+      </p>
+      {params.error ? (
+        <p role="alert" className="app-notice is-error">
+          {PROBLEMS[params.error] ?? 'Something went wrong. Please try again.'}
+        </p>
+      ) : null}
+      <AuthForm action={loginAction} mode="signin" redirect={redirect} />
+    </>
   );
 }
-

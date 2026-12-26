@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPurchasedWebinarSlugs } from '@/app/dashboard/webinars/actions';
-import { getWebinarBySlug } from '@/lib/data/webinars';
+import { getWebinarBySlug, withoutPrivateLinks } from '@/lib/data/webinars';
 
 export async function GET(
   _request: NextRequest,
@@ -19,7 +19,7 @@ export async function GET(
       return NextResponse.json({ error: 'Webinar not found' }, { status: 404 });
     }
     const hasAccess = purchasedSlugs.includes(slug);
-    return NextResponse.json({ webinar, hasAccess });
+    return NextResponse.json({ webinar: withoutPrivateLinks(webinar), hasAccess });
   } catch (err) {
     console.error('GET /api/webinars/[slug] error', err);
     return NextResponse.json(

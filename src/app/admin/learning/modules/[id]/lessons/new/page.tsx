@@ -1,39 +1,28 @@
-import Link from 'next/link';
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
-import { getModuleById } from '@/lib/data/learning';
-import { LessonForm } from '../../../lesson-form';
-import { createLesson } from '../../../../actions';
+import { LessonForm, type LessonKind } from '@/components/admin/lesson-form';
+import { LessonOutline } from '@/components/admin/lesson-outline';
+import { PageHead } from '@/components/dashboard/page-head';
+import { getAdminModule } from '@/lib/data/admin';
+
+export const metadata: Metadata = { title: 'New lesson' };
 
 interface NewLessonPageProps {
   params: Promise<{ id: string }>;
   searchParams: Promise<{ type?: string }>;
 }
 
-export default async function AdminLessonNewPage({ params, searchParams }: NewLessonPageProps): Promise<React.ReactElement> {
-  const { id: moduleId } = await params;
-  const { type: typeParam } = await searchParams;
-  const moduleData = await getModuleById(moduleId);
-  if (!moduleData) notFound();
-
-  const defaultStepType = typeParam === 'quiz' ? 'quiz' : 'content';
-  const title = defaultStepType === 'quiz' ? 'Add Quiz' : 'Add Lesson';
-  const description = defaultStepType === 'quiz'
-    ? `Add a quiz step to ${moduleData.title}. It will appear in the module sequence.`
-    : `Add a new lesson to ${moduleData.title}.`;
-
+export default async function NewLessonPage({ params, searchParams }: NewLessonPageProps): Promise<React.ReactElement> {
+  const [{ id }, { type }] = await Promise.all([params, searchParams]);
+  const parent = await getAdminModule(id);
+  if (!parent) notFound();
+  const kind: LessonKind = type === 'quiz' || type === 'reading' ? type : 'video';
   return (
-    <div>
-      <Link
-        href={`/admin/learning/modules/${moduleId}/lessons`}
-        className="inline-flex items-center gap-2 text-sm text-slate-600 hover:text-teal-600 mb-6"
-      >
-        <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
-        Back to Steps
-      </Link>
-      <h1 className="font-serif text-3xl text-slate-900 mb-1">{title}</h1>
-      <p className="text-slate-600 text-sm mb-8">{description}</p>
-      <LessonForm moduleId={moduleId} action={createLesson} defaultStepType={defaultStepType} />
+    <div className="app-page">
+      <PageHead title={kind === 'quiz' ? 'New quiz' : 'New lesson'} back={{ href: `/admin/learning/modules/${id}/edit`, label: parent.title }} />
+      <LessonForm key={kind} moduleId={id} startAs={kind}>
+        <LessonOutline module={parent} />
+      </LessonForm>
     </div>
   );
 }

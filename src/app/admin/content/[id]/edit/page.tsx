@@ -1,31 +1,30 @@
-import Link from 'next/link';
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
+import { MaterialForm } from '@/components/admin/material-form';
+import { ItemMenu } from '@/components/admin/item-menu';
+import { PublishPanel } from '@/components/admin/publish-panel';
+import { PageHead } from '@/components/dashboard/page-head';
+import { scoreWarning } from '@/lib/admin/warnings';
+import { countEmailRecipients, getAnnouncedAt, listMaterials } from '@/lib/data/admin';
 import { getContentById } from '@/lib/data/learning';
-import { ContentItemForm } from '../../content-item-form';
-import { updateContentItem } from '../../actions';
 
-interface EditContentPageProps {
-  params: Promise<{ id: string }>;
-}
+export const metadata: Metadata = { title: 'Edit material' };
 
-export default async function AdminContentEditPage({ params }: EditContentPageProps): Promise<React.ReactElement> {
+export default async function EditMaterialPage({ params }: { params: Promise<{ id: string }> }): Promise<React.ReactElement> {
   const { id } = await params;
-  const content = await getContentById(id);
-  if (!content) notFound();
-
+  const summary = (await listMaterials()).find((entry) => entry.id === id);
+  const item = summary ? await getContentById(id) : null;
+  if (!summary || !item) notFound();
+  const shared = { kind: 'material' as const, id, title: item.title, isDraft: summary.isDraft, viewHref: `/dashboard/learning/content/${id}` };
+  const [announcedAt, emailCount] = await Promise.all([getAnnouncedAt(id, shared.viewHref), countEmailRecipients()]);
   return (
-    <div>
-      <Link
-        href="/admin/content"
-        className="inline-flex items-center gap-2 text-sm text-slate-600 hover:text-teal-600 mb-6"
-      >
-        <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
-        Back to Content
-      </Link>
-      <h1 className="font-serif text-3xl text-slate-900 mb-1">Edit Content</h1>
-      <p className="text-slate-600 text-sm mb-8">{content.title}</p>
-      <ContentItemForm action={updateContentItem} type={content.type} initialValues={content} />
+    <div className="app-page">
+      <PageHead title={item.title} back={{ href: '/admin/content', label: 'Weekly materials' }}>
+        <ItemMenu {...shared} consequence={scoreWarning(summary.attempts)} afterDelete="/admin/content" />
+      </PageHead>
+      <MaterialForm item={item}>
+        <PublishPanel {...shared} issues={summary.issues} announcedAt={announcedAt} emailCount={emailCount} />
+      </MaterialForm>
     </div>
   );
 }

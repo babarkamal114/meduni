@@ -1,186 +1,146 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
-import { Button } from '@/components/ui/button';
-import { StatusBadge } from '@/components/dashboard/status-badge';
-import { TicketPurchaseModal } from '@/components/dashboard/ticket-purchase-modal';
-import type { TicketPurchaseModalData } from '@/components/dashboard/ticket-purchase-modal';
-import type { Webinar } from '@/lib/data/webinars';
-import { formatDuration } from '@/lib/utils/formatDuration';
+import { useRouter } from 'next/navigation';
+import { Button } from '@astryxdesign/core/Button';
+import { useToast } from '@astryxdesign/core/Toast';
 import { getJoinWebinarUrl } from '@/app/dashboard/webinars/actions';
-import { User, Calendar, Clock, ArrowLeft, Video, ExternalLink, CheckCircle2 } from 'lucide-react';
+import { LinkButton } from '@/components/marketing/link-button';
+import { formatLength, formatPrice, isOpen } from '@/components/marketing/webinar-format';
+import type { LearnerWebinar } from '@/lib/data/learner';
+import { AppIcon } from './app-icon';
+import { useSessionClock } from './countdown';
+import { TicketPurchaseModal } from './ticket-purchase-modal';
 
-interface WebinarDetailContentProps {
-  webinar: Webinar;
-  hasAccess: boolean;
-}
+export function WebinarDetailContent({ webinar, when }: { webinar: LearnerWebinar; when: string }): React.ReactElement {
+  const router = useRouter();
+  const toast = useToast();
+  const clock = useSessionClock(webinar.scheduledAt, webinar.duration);
+  const [buying, setBuying] = useState(false);
+  const [joining, setJoining] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
 
-export function WebinarDetailContent({ webinar, hasAccess }: WebinarDetailContentProps): React.ReactElement {
-  const [modalOpen, setModalOpen] = useState(false);
-  const [joinLoading, setJoinLoading] = useState(false);
-  const [joinError, setJoinError] = useState<string | null>(null);
+  const recorded = webinar.status === 'recorded';
+  const owned = webinar.purchased;
+  const open = isOpen(webinar);
 
-  const modalData: TicketPurchaseModalData = {
-    title: webinar.title,
-    expert: webinar.expert,
-    date: webinar.dateLabel,
-    duration: webinar.duration,
-    price: webinar.price,
-    type: webinar.status === 'recorded' ? 'recorded' : webinar.status === 'live' ? 'live' : 'upcoming',
-  };
-
-  const handleJoinWebinar = async () => {
-    setJoinError(null);
-    setJoinLoading(true);
+  const join = async (): Promise<void> => {
+    setProblem(null);
+    setJoining(true);
     try {
       const result = await getJoinWebinarUrl(webinar.slug);
       if ('url' in result) {
         window.location.href = result.url;
         return;
       }
-      setJoinError(result.error);
-    } finally {
-      setJoinLoading(false);
+      setProblem(result.error);
+    } catch {
+      setProblem('The session could not be opened. Check your connection and try again.');
     }
+    setJoining(false);
   };
-
-  const handlePurchaseSuccess = () => {
-    setModalOpen(false);
-    window.location.href = `/dashboard/webinars/${webinar.slug}`;
-  };
-
-  const isLiveOrUpcoming = webinar.status === 'live' || webinar.status === 'upcoming';
-  const showBuyTicket = isLiveOrUpcoming && !hasAccess;
-  const showJoinWebinar = isLiveOrUpcoming && hasAccess;
-  const showWatchReplay = webinar.status === 'recorded' && hasAccess && webinar.hasReplay;
-  const hasOutcomes = webinar.outcomes && webinar.outcomes.length > 0;
 
   return (
-    <>
-      <div className="px-6 lg:px-8 py-8 max-w-[900px]">
-        <Button variant="ghost" size="sm" className="mb-6 -ml-2" asChild>
-          <Link href="/dashboard/webinars" className='text-teal-600 flex items-center gap-2'>
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to Webinars
-          </Link>
-        </Button>
-
-        <div className="rounded-2xl border border-slate-200/80 bg-white overflow-hidden shadow-sm">
-          {/* Hero */}
-          <div
-            className={`h-36 sm:h-40 bg-gradient-to-br ${webinar.gradientClass} flex items-center justify-center`}
-          >
-            <Video className="h-16 w-16 text-white/90" strokeWidth={1} />
-          </div>
-
-          <div className="p-6 sm:p-8 space-y-8">
-            {/* Status + title */}
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <StatusBadge
-                  status={webinar.status === 'recorded' ? 'recorded' : webinar.status}
-                >
-                  {webinar.statusLabel}
-                </StatusBadge>
-                {hasAccess && (
-                  <span className="rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-800">
-                    You have access
-                  </span>
-                )}
-              </div>
-              <h1 className="font-serif text-2xl sm:text-3xl text-slate-900 leading-tight">
-                {webinar.title}
-              </h1>
-            </div>
-
-            {/* Meta */}
-            <div className="space-y-3">
-              <div className="flex items-center gap-3 text-slate-600">
-                <User className="h-4 w-4 shrink-0" strokeWidth={1.5} />
-                <span className="text-sm">{webinar.expert}</span>
-              </div>
-              <div className="flex items-center gap-3 text-slate-600">
-                <Calendar className="h-4 w-4 shrink-0" strokeWidth={1.5} />
-                <span className="text-sm">{webinar.dateLabel}</span>
-              </div>
-              <div className="flex items-center gap-3 text-slate-600">
-                <Clock className="h-4 w-4 shrink-0" strokeWidth={1.5} />
-                <span className="text-sm">{formatDuration(webinar.duration)}</span>
-              </div>
-            </div>
-
-            {/* Outcomes */}
-            {hasOutcomes && (
-              <div className="rounded-xl bg-slate-50 p-5">
-                <h2 className="text-sm font-semibold text-slate-700 mb-3">What you&apos;ll learn</h2>
-                <ul className="space-y-2">
-                  {webinar.outcomes!.map((outcome, i) => (
-                    <li key={i} className="flex items-start gap-2 text-sm text-slate-600">
-                      <CheckCircle2 className="h-4 w-4 shrink-0 text-teal-600 mt-0.5" strokeWidth={1.5} />
-                      <span>{outcome}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {/* Price + CTAs */}
-            <div className="rounded-xl border border-slate-100 bg-slate-50/50 p-6 space-y-4">
-              <div className="flex items-baseline justify-between gap-4 flex-wrap">
-                <div>
-                  <span className="text-sm text-slate-500">Price </span>
-                  <span className="font-serif text-xl text-teal-600">£{webinar.price}</span>
-                </div>
-                <div className="flex flex-wrap items-center gap-3">
-                  {showBuyTicket && (
-                    <Button onClick={() => setModalOpen(true)}>
-                      Buy Ticket
-                      <ExternalLink className="ml-2 h-4 w-4" />
-                    </Button>
-                  )}
-                  {showJoinWebinar && (
-                    <>
-                      <Button onClick={handleJoinWebinar} disabled={joinLoading}>
-                        {joinLoading ? (
-                          <>
-                            <span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                            Opening...
-                          </>
-                        ) : (
-                          <>
-                            Join Webinar
-                            <ExternalLink className="ml-2 h-4 w-4" />
-                          </>
-                        )}
-                      </Button>
-                      {joinError && (
-                        <p className="text-sm text-amber-600 w-full">{joinError}</p>
-                      )}
-                    </>
-                  )}
-                  {showWatchReplay && (
-                    <Button asChild>
-                      <Link href={`/dashboard/webinars/${webinar.slug}/replay`}>
-                        Watch Replay
-                        <Video className="ml-2 h-4 w-4" />
-                      </Link>
-                    </Button>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+    <div className="mu-detail-grid">
+      <div>
+        <h1>{webinar.title}</h1>
+        {webinar.expert ? <p className="mu-lead">{webinar.expert}</p> : null}
+        {webinar.outcomes?.length ? (
+          <>
+            <h2>What you will cover</h2>
+            <ul className="mu-list">
+              {webinar.outcomes.map((outcome) => (
+                <li key={outcome}>{outcome}</li>
+              ))}
+            </ul>
+          </>
+        ) : null}
+        {owned && open ? (
+          <>
+            <h2>Before you join</h2>
+            <ul className="mu-list">
+              <li>The join button switches on 15 minutes before the start.</li>
+              <li>The session opens in Zoom, so install or update it beforehand.</li>
+              <li>If you miss it, your ticket includes the replay once it is ready.</li>
+            </ul>
+          </>
+        ) : null}
       </div>
 
+      <aside className="mu-ticket">
+        <p className="mu-ticket-price">{owned ? 'You have a ticket' : formatPrice(webinar.price)}</p>
+        {!recorded && open ? <p className="app-countdown">{clock?.label ?? '\u00a0'}</p> : null}
+        <dl>
+          {!recorded ? (
+            <>
+              <dt>Date</dt>
+              <dd>{when}</dd>
+            </>
+          ) : null}
+          <dt>Length</dt>
+          <dd>{formatLength(webinar.duration)}</dd>
+          {webinar.discipline ? (
+            <>
+              <dt>Subject</dt>
+              <dd>{webinar.discipline}</dd>
+            </>
+          ) : null}
+          {webinar.orderId ? (
+            <>
+              <dt>Ticket number</dt>
+              <dd>{webinar.orderId}</dd>
+            </>
+          ) : null}
+        </dl>
+        <div className="mu-ticket-actions">
+          {!owned && (recorded || open) ? (
+            <Button label={recorded ? 'Buy the replay' : 'Get a ticket'} variant="primary" size="lg" onClick={() => setBuying(true)} />
+          ) : null}
+          {owned && open ? (
+            <Button
+              label={clock && !clock.open ? 'Join (opens 15 minutes before)' : 'Join the session'}
+              variant="primary"
+              size="lg"
+              isLoading={joining}
+              isDisabled={!clock?.open}
+              onClick={() => void join()}
+            />
+          ) : null}
+          {owned && open && webinar.scheduledAt ? (
+            <a className="app-textlink" href={`/api/webinars/${webinar.slug}/calendar`}>
+              <AppIcon name="calendar" size={19} /> Add to calendar
+            </a>
+          ) : null}
+          {owned && recorded && webinar.hasReplay ? <LinkButton href={`/dashboard/webinars/${webinar.slug}/replay`} label="Watch the replay" /> : null}
+          {(owned && recorded && !webinar.hasReplay) || (!recorded && !open) ? (
+            <p>This session has finished. {owned ? 'The replay will appear here when it is ready.' : 'The replay will go on sale when it is ready.'}</p>
+          ) : null}
+          {problem ? (
+            <p role="alert" className="mu-error">
+              {problem}
+            </p>
+          ) : null}
+        </div>
+      </aside>
+
       <TicketPurchaseModal
-        open={modalOpen}
-        onOpenChange={setModalOpen}
-        data={modalData}
+        open={buying}
+        onOpenChange={setBuying}
+        data={{
+          title: webinar.title,
+          expert: webinar.expert,
+          date: when,
+          duration: webinar.duration,
+          price: webinar.price,
+          type: webinar.status,
+        }}
         webinarSlug={webinar.slug}
-        onSuccess={handlePurchaseSuccess}
+        onSuccess={() => {
+          setBuying(false);
+          toast({ body: 'Ticket confirmed' });
+          router.refresh();
+        }}
       />
-    </>
+    </div>
   );
 }

@@ -3,7 +3,7 @@ import Image from 'next/image';
 import { MobileMenu } from '@/components/layout/mobile-menu';
 import { NavbarWrapper } from '@/components/layout/navbar-wrapper';
 import { siteConfig } from '@/config/site';
-import { GlowButton } from '@/components/marketing/glow-button';
+import { LinkButton } from '@/components/marketing/link-button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,29 +27,23 @@ export async function Navbar() {
           width={184}
           height={56}
           priority
-          className="h-12 w-auto"
+          className="mu-logo"
         />
       </Link>
-      <div className="hidden md:flex items-center gap-8">
+      <div className="mu-nav-links">
         {siteConfig.navLinks.map((link) => (
           <Link
             key={link.href}
             href={link.href}
-            className="text-sm text-slate-600 hover:text-teal-600 transition-colors"
           >
             {link.label}
           </Link>
         ))}
       </div>
-      <div className="hidden md:flex md:items-center md:gap-2">
+      <div className="mu-nav-account">
         {user ? (
           <>
-            <Link
-              href="/dashboard"
-              className="glow-btn px-6 py-2.5 bg-teal-600 text-white font-semibold text-sm rounded-full relative z-10 inline-block"
-            >
-              Dashboard
-            </Link>
+            <LinkButton href="/dashboard" label="Dashboard" size="md" />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
@@ -107,13 +101,8 @@ export async function Navbar() {
           </>
         ) : (
           <>
-            <Link
-              href="/sign-in"
-              className="text-sm text-slate-600 hover:text-teal-600 transition-colors font-medium px-4 py-2"
-            >
-              Sign In
-            </Link>
-            <GlowButton href="/sign-up">Sign Up</GlowButton>
+            <LinkButton href="/sign-in" label="Sign in" variant="ghost" size="md" />
+            <LinkButton href="/sign-up" label="Create account" size="md" />
           </>
         )}
       </div>

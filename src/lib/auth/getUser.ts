@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { createServerClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 
@@ -7,7 +8,8 @@ function normalizeRole(raw: string | null | undefined): 'member' | 'admin' {
   return r === 'admin' ? 'admin' : 'member';
 }
 
-export async function getUser() {
+/** The signed-in person, read once per request. */
+export const getUser = cache(async () => {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     return null;
   }
@@ -23,7 +25,7 @@ export async function getUser() {
   }
 
   return await getProfileForAuthUser(supabase, user.id, user.email ?? '');
-}
+});
 
 async function getProfileForAuthUser(
   supabase: Awaited<ReturnType<typeof createServerClient>>,

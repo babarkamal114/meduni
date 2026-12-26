@@ -1,4 +1,7 @@
-@tailwind base;
+/* Preflight sits in a named layer so Astryx component styles can override it. */
+@layer tw-preflight {
+  @tailwind base;
+}
 @tailwind components;
 @tailwind utilities;
 

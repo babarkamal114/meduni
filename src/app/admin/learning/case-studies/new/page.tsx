@@ -1,21 +1,16 @@
-import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
-import { CaseStudyForm } from '../case-study-form';
-import { createCaseStudy } from '../../actions';
+import type { Metadata } from 'next';
+import { CaseForm } from '@/components/admin/case-form';
+import { PageHead } from '@/components/dashboard/page-head';
+import { requireAdmin } from '@/lib/auth/requireAdmin';
 
-export default function AdminCaseStudyNewPage(): React.ReactElement {
+export const metadata: Metadata = { title: 'New case study' };
+
+export default async function NewCasePage(): Promise<React.ReactElement> {
+  await requireAdmin();
   return (
-    <div>
-      <Link
-        href="/admin/learning/case-studies"
-        className="inline-flex items-center gap-2 text-sm text-slate-600 hover:text-teal-600 mb-6"
-      >
-        <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
-        Back to Case Studies
-      </Link>
-      <h1 className="font-serif text-3xl text-slate-900 mb-1">Add Case Study</h1>
-      <p className="text-slate-600 text-sm mb-8">Create a new interactive case study.</p>
-      <CaseStudyForm action={createCaseStudy} />
+    <div className="app-page">
+      <PageHead title="New case study" back={{ href: '/admin/learning/case-studies', label: 'Case studies' }} />
+      <CaseForm />
     </div>
   );
 }

@@ -1,28 +1,19 @@
-import Link from 'next/link';
-import { AuthMarketingPanel } from '@/components/auth/auth-marketing-panel';
+import type { Metadata } from 'next';
+import '@astryxdesign/core/astryx.css';
+import '@/themes/meduni/meduni.css';
+import '@fontsource-variable/mona-sans/wdth.css';
+import '@/app/(marketing)/marketing.css';
+import '@/app/learner.css';
+import { AuthStage } from '@/components/auth/auth-stage';
+import { MarketingTheme } from '@/components/marketing/marketing-theme';
 
-export default function AuthLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>): React.ReactElement {
+/** Sign-in and sign-up have nothing for a searcher to read. */
+export const metadata: Metadata = { robots: { index: false } };
+
+export default function AuthLayout({ children }: Readonly<{ children: React.ReactNode }>): React.ReactElement {
   return (
-    <div className="grid min-h-screen lg:grid-cols-2">
-      <div className="hidden lg:block">
-        <AuthMarketingPanel />
-      </div>
-      <div className="relative flex flex-col items-center justify-center px-6 py-12 lg:px-12">
-        <div className="mb-8 flex w-full max-w-md items-center justify-between lg:absolute lg:top-12 lg:right-12 lg:mb-0 lg:max-w-none">
-          <Link href="/" className="font-serif text-lg font-medium text-slate-900">
-            MedUni
-          </Link>
-          <Link href="/" className="text-sm text-slate-500 hover:text-slate-700">
-            ← Home
-          </Link>
-        </div>
-        {children}
-      </div>
-    </div>
+    <MarketingTheme>
+      <AuthStage>{children}</AuthStage>
+    </MarketingTheme>
   );
 }
-

@@ -1,31 +1,36 @@
-import Link from 'next/link';
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
-import { getWebinarById } from '@/lib/data/webinars';
-import { WebinarForm } from '../../webinar-form';
-import { updateWebinar } from '../../actions';
+import { ItemMenu } from '@/components/admin/item-menu';
+import { PublishPanel } from '@/components/admin/publish-panel';
+import { WebinarForm } from '@/components/admin/webinar-form';
+import { PageHead } from '@/components/dashboard/page-head';
+import { LinkButton } from '@/components/marketing/link-button';
+import { ticketWarning } from '@/lib/admin/warnings';
+import { countEmailRecipients, getAnnouncedAt, getWebinar } from '@/lib/data/admin';
+import { getPricingConfig } from '@/lib/data/settings';
+import { isZoomConfigured } from '@/lib/integrations/zoom';
 
-interface EditPageProps {
-  params: Promise<{ id: string }>;
-}
+export const metadata: Metadata = { title: 'Edit webinar' };
 
-export default async function AdminWebinarEditPage({ params }: EditPageProps): Promise<React.ReactElement> {
+export default async function EditWebinarPage({ params }: { params: Promise<{ id: string }> }): Promise<React.ReactElement> {
   const { id } = await params;
-  const webinar = await getWebinarById(id);
+  const webinar = await getWebinar(id);
   if (!webinar) notFound();
-
+  const { title, stage, isDraft, tickets, issues } = webinar;
+  const viewHref = `/dashboard/webinars/${webinar.slug}`;
+  const [{ default_price: defaultPrice }, announcedAt, emailCount] = await Promise.all([getPricingConfig(), getAnnouncedAt(id, viewHref), countEmailRecipients()]);
+  const list = stage === 'upcoming' ? '/admin/webinars' : `/admin/webinars?show=${isDraft ? 'draft' : 'past'}`;
   return (
-    <div>
-      <Link
-        href="/admin/webinars"
-        className="inline-flex items-center gap-2 text-sm text-slate-600 hover:text-teal-600 mb-6"
-      >
-        <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
-        Back to Webinars
-      </Link>
-      <h1 className="font-serif text-3xl text-slate-900 mb-1">Edit Webinar</h1>
-      <p className="text-slate-600 text-sm mb-8">Update webinar details. Persistence will be enabled with Supabase.</p>
-      <WebinarForm action={updateWebinar} initialValues={webinar} />
+    <div className="app-page">
+      <PageHead title={title} back={{ href: list, label: 'Webinars' }}>
+        <div className="adm-head-actions">
+          <LinkButton href={`/admin/webinars/${id}/attendees`} label={`Attendees (${tickets})`} variant="secondary" size="md" />
+          <ItemMenu kind="webinar" id={id} title={title} isDraft={isDraft} viewHref={viewHref} consequence={ticketWarning(tickets)} afterDelete="/admin/webinars" />
+        </div>
+      </PageHead>
+      <WebinarForm webinar={webinar} zoomReady={isZoomConfigured()} defaultPrice={defaultPrice}>
+        <PublishPanel kind="webinar" id={id} title={title} isDraft={isDraft} viewHref={viewHref} issues={issues} announcedAt={announcedAt} emailCount={emailCount} />
+      </WebinarForm>
     </div>
   );
 }

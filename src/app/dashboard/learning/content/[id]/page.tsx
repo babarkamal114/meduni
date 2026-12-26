@@ -1,48 +1,30 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
-import { getContentById, getContentQuizPassedIds } from '@/lib/data/learning';
-import { getUser } from '@/lib/auth/getUser';
+import { AppIcon } from '@/components/dashboard/app-icon';
 import { ContentView } from '@/components/dashboard/learning/content-view';
-import { submitContentQuizAttempt } from '../../actions';
+import { requireUser } from '@/lib/auth/requireUser';
+import { getContentById, getContentQuizPassedIds } from '@/lib/data/learning';
 
 interface ContentPageProps {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ retake?: string }>;
 }
 
-export default async function ContentPage({
-  params,
-  searchParams,
-}: ContentPageProps): Promise<React.ReactElement> {
-  const { id } = await params;
-  const { retake } = await searchParams;
-  const user = await getUser();
-  const [content, passedIds] = await Promise.all([
-    getContentById(id),
-    user ? getContentQuizPassedIds(user.id) : Promise.resolve(new Set<string>()),
-  ]);
+export async function generateMetadata({ params }: ContentPageProps): Promise<Metadata> {
+  return { title: (await getContentById((await params).id))?.title ?? 'Weekly material' };
+}
 
+export default async function ContentPage({ params }: ContentPageProps): Promise<React.ReactElement> {
+  const [{ id }, user] = await Promise.all([params, requireUser()]);
+  const [content, passedIds] = await Promise.all([getContentById(id), getContentQuizPassedIds(user.id)]);
   if (!content) notFound();
-
-  const isQuiz = content.type === 'quiz';
-  const hasPassed = isQuiz && passedIds.has(id);
-  const showPassedView = hasPassed && retake !== '1';
-
   return (
-    <div className="px-6 lg:px-8 py-8 max-w-[900px]">
-      <Link
-        href="/dashboard/learning"
-        className="inline-flex items-center gap-2 text-sm text-slate-600 hover:text-teal-600 mb-6"
-      >
-        <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
-        Back to My Learning
+    <div className="app-page is-narrow">
+      <Link href="/dashboard/learning?show=materials" className="app-back">
+        <AppIcon name="back" size={18} />
+        Weekly materials
       </Link>
-      <ContentView
-        content={content}
-        passedView={showPassedView}
-        recordContentQuizAction={showPassedView ? undefined : submitContentQuizAttempt}
-      />
+      <ContentView content={content} passed={passedIds.has(id)} />
     </div>
   );
 }

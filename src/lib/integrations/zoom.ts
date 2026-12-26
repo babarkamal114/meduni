@@ -1,3 +1,5 @@
+import { sessionMinutes } from '@/lib/utils/formatDuration';
+
 const ZOOM_TOKEN_URL = 'https://zoom.us/oauth/token';
 const ZOOM_API_BASE_URL = 'https://api.zoom.us/v2';
 
@@ -114,36 +116,8 @@ async function zoomRequest<T>(path: string, options: RequestInit): Promise<T> {
   return data as T;
 }
 
-function parseDurationMinutes(duration: string | null | undefined): number {
-  if (!duration) return 90;
-  const normalized = duration.toLowerCase().trim();
-
-  const hourMatch = normalized.match(/(\d+(?:\.\d+)?)\s*h/);
-  if (hourMatch) {
-    const hours = Number.parseFloat(hourMatch[1]);
-    if (!Number.isNaN(hours) && hours > 0) return Math.max(15, Math.round(hours * 60));
-  }
-
-  const minuteMatch = normalized.match(/(\d+)\s*m/);
-  if (minuteMatch) {
-    const minutes = Number.parseInt(minuteMatch[1], 10);
-    if (!Number.isNaN(minutes) && minutes > 0) return Math.max(15, minutes);
-  }
-
-  const numberMatch = normalized.match(/(\d+(?:\.\d+)?)/);
-  if (numberMatch) {
-    const value = Number.parseFloat(numberMatch[1]);
-    if (!Number.isNaN(value) && value > 0) {
-      if (normalized.includes('hour')) return Math.max(15, Math.round(value * 60));
-      return Math.max(15, Math.round(value));
-    }
-  }
-
-  return 90;
-}
-
 export function toZoomDurationMinutes(duration: string | null | undefined): number {
-  return parseDurationMinutes(duration);
+  return sessionMinutes(duration);
 }
 
 export async function createZoomWebinar(input: ZoomCreateWebinarInput): Promise<ZoomCreateWebinarResult> {
@@ -212,6 +186,34 @@ export async function createZoomMeeting(input: ZoomCreateMeetingInput): Promise<
     joinUrl: data.join_url ?? null,
     startUrl: data.start_url ?? null,
   };
+}
+
+export function isZoomConfigured(): boolean {
+  return ['ZOOM_ACCOUNT_ID', 'ZOOM_CLIENT_ID', 'ZOOM_CLIENT_SECRET', 'ZOOM_HOST_USER_ID'].every((key) => Boolean(process.env[key]?.trim()));
+}
+
+/** The meeting number inside a Zoom joining link. */
+export function zoomMeetingId(joinUrl: string | null | undefined): string | null {
+  return joinUrl?.match(/^https:\/\/(?:[\w-]+\.)*zoom\.us\/j\/(\d+)/)?.[1] ?? null;
+}
+
+export async function updateZoomMeeting(meetingId: string, input: ZoomCreateMeetingInput): Promise<void> {
+  await zoomRequest(`/meetings/${encodeURIComponent(meetingId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      topic: input.topic,
+      start_time: input.startTime,
+      duration: input.durationMinutes,
+      timezone: 'UTC',
+      agenda: input.agenda ?? '',
+    }),
+  });
+}
+
+/** Host links stop working after about two hours, so ask Zoom for a new one each time. */
+export async function getZoomStartUrl(meetingId: string): Promise<string | null> {
+  const data = await zoomRequest<{ start_url?: string }>(`/meetings/${encodeURIComponent(meetingId)}`, { method: 'GET' });
+  return data.start_url ?? null;
 }
 
 export async function createZoomRegistrant(input: ZoomRegistrantInput): Promise<ZoomRegistrantResult> {

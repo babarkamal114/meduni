@@ -1,35 +1,17 @@
 'use client';
 
-import { useState } from 'react';
-import { Share2, Check } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@astryxdesign/core/Button';
+import { useToast } from '@astryxdesign/core/Toast';
 
 export function ShareCertificateButton({ shareUrl }: { shareUrl: string }): React.ReactElement {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = async () => {
+  const toast = useToast();
+  const copy = async (): Promise<void> => {
     try {
       await navigator.clipboard.writeText(shareUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      toast({ body: 'Link copied. Anyone with it can see this certificate.' });
     } catch {
-      window.open(shareUrl, '_blank');
+      toast({ body: `Copy this link: ${shareUrl}` });
     }
   };
-
-  return (
-    <Button variant="outline" size="sm" onClick={handleCopy} className="inline-flex items-center gap-2">
-      {copied ? (
-        <>
-          <Check className="h-4 w-4" strokeWidth={1.5} />
-          Copied!
-        </>
-      ) : (
-        <>
-          <Share2 className="h-4 w-4" strokeWidth={1.5} />
-          Copy share link
-        </>
-      )}
-    </Button>
-  );
+  return <Button label="Copy share link" variant="secondary" size="lg" onClick={() => void copy()} />;
 }

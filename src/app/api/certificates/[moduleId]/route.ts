@@ -1,56 +1,34 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { renderToBuffer } from '@react-pdf/renderer';
-import React from 'react';
-import { getCertificateData } from '@/lib/data/learning';
+import { getOrCreateShareLink } from '@/app/dashboard/learning/actions';
 import { getUser } from '@/lib/auth/getUser';
-import { siteConfig } from '@/config/site';
+import { canPrintName } from '@/lib/certificate/design';
+import { getCertificateData } from '@/lib/data/learning';
 import { CertificateDocument } from '@/lib/pdf/certificate-document';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(
-  _request: NextRequest,
-  context: { params: Promise<{ moduleId: string }> }
-): Promise<NextResponse> {
-  const { moduleId } = await context.params;
-  if (!moduleId) {
-    return NextResponse.json({ error: 'Module ID or slug required' }, { status: 400 });
-  }
+const refuse = (error: string, status: number): NextResponse => NextResponse.json({ error }, { status });
 
-  const user = await getUser();
-  if (!user?.id) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
+/** The signed-in learner's own certificate as a PDF. */
+export async function GET(_request: Request, { params }: { params: Promise<{ moduleId: string }> }): Promise<NextResponse> {
+  const [{ moduleId }, user] = await Promise.all([params, getUser()]);
+  if (!user?.id) return refuse('Sign in to download your certificate.', 401);
   const data = await getCertificateData(user.id, moduleId);
-  if (!data) {
-    return NextResponse.json({ error: 'Certificate not found' }, { status: 404 });
-  }
-
+  if (!data) return refuse('You have not earned this certificate yet.', 404);
+  if (!data.hasName || !canPrintName(data.userName)) return refuse('Add your name in English letters in Settings first.', 409);
   try {
-    const verifyUrl = siteConfig.url.replace(/^https?:\/\//, '');
-    const doc = React.createElement(CertificateDocument, {
-      data,
-      siteName: siteConfig.name,
-      verifyUrl,
-    });
-    const buffer = await renderToBuffer(
-      doc as Parameters<typeof renderToBuffer>[0]
-    );
-    const body = new Uint8Array(buffer);
-    return new NextResponse(body, {
-      status: 200,
+    const { url } = await getOrCreateShareLink(moduleId);
+    const file = await renderToBuffer(CertificateDocument({ data, shareUrl: url }) as Parameters<typeof renderToBuffer>[0]);
+    return new NextResponse(new Uint8Array(file), {
       headers: {
         'Content-Type': 'application/pdf',
-        'Content-Disposition': `attachment; filename="certificate-${data.moduleSlug}.pdf"`,
-        'Content-Length': String(body.byteLength),
+        'Content-Disposition': `attachment; filename="meduni-certificate-${data.moduleSlug}.pdf"`,
+        'Cache-Control': 'private, no-store',
       },
     });
-  } catch (err) {
-    console.error('Certificate PDF render error', err);
-    return NextResponse.json(
-      { error: 'Failed to generate certificate PDF' },
-      { status: 500 }
-    );
+  } catch (error) {
+    console.error('Certificate PDF render error', error);
+    return refuse('The PDF could not be made.', 500);
   }
 }

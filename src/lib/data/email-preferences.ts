@@ -48,26 +48,29 @@ export interface MarketingRecipient {
 }
 
 export async function getMarketingOptedInUsers(): Promise<MarketingRecipient[]> {
-  const admin = createAdminClient();
-  const { data, error } = await admin
-    .from('email_preferences')
-    .select('user_id')
-    .eq('marketing_emails', true);
-
-  if (error || !data?.length) return [];
-
-  const userIds = (data as { user_id: string }[]).map((r) => r.user_id);
-
-  const { data: profiles, error: profileError } = await admin
-    .from('profiles')
-    .select('id, email, full_name')
-    .in('id', userIds);
-
-  if (profileError || !profiles?.length) return [];
-
-  return (profiles as { id: string; email: string; full_name: string | null }[]).map((p) => ({
-    userId: p.id,
-    email: p.email,
-    fullName: p.full_name,
-  }));
+  const admin = createAdminClient() as any;
+  const PAGE = 1000;
+  const people: MarketingRecipient[] = [];
+  // Supabase returns at most 1,000 rows at a time, so read until a short page.
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await admin
+      .from('email_preferences')
+      .select('user_id')
+      .eq('marketing_emails', true)
+      .order('user_id')
+      .range(from, from + PAGE - 1);
+    if (error) throw new Error(error.message);
+    const ids = (data as { user_id: string }[]).map((row) => row.user_id);
+    for (let at = 0; at < ids.length; at += 100) {
+      const { data: profiles, error: profileError } = await admin
+        .from('profiles')
+        .select('id, email, full_name')
+        .in('id', ids.slice(at, at + 100));
+      if (profileError) throw new Error(profileError.message);
+      (profiles as { id: string; email: string; full_name: string | null }[]).forEach((profile) =>
+        people.push({ userId: profile.id, email: profile.email, fullName: profile.full_name })
+      );
+    }
+    if (ids.length < PAGE) return people;
+  }
 }

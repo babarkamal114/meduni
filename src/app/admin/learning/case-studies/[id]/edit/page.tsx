@@ -1,31 +1,30 @@
-import Link from 'next/link';
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
+import { CaseForm } from '@/components/admin/case-form';
+import { ItemMenu } from '@/components/admin/item-menu';
+import { PublishPanel } from '@/components/admin/publish-panel';
+import { PageHead } from '@/components/dashboard/page-head';
+import { scoreWarning } from '@/lib/admin/warnings';
+import { countEmailRecipients, getAnnouncedAt, listCases } from '@/lib/data/admin';
 import { getCaseStudyById } from '@/lib/data/learning';
-import { CaseStudyForm } from '../../case-study-form';
-import { updateCaseStudy } from '../../../actions';
 
-interface EditPageProps {
-  params: Promise<{ id: string }>;
-}
+export const metadata: Metadata = { title: 'Edit case study' };
 
-export default async function AdminCaseStudyEditPage({ params }: EditPageProps): Promise<React.ReactElement> {
+export default async function EditCasePage({ params }: { params: Promise<{ id: string }> }): Promise<React.ReactElement> {
   const { id } = await params;
-  const caseStudy = await getCaseStudyById(id);
-  if (!caseStudy) notFound();
-
+  const summary = (await listCases()).find((entry) => entry.id === id);
+  const item = summary ? await getCaseStudyById(id) : null;
+  if (!summary || !item) notFound();
+  const shared = { kind: 'case' as const, id, title: item.title, isDraft: summary.isDraft, viewHref: `/dashboard/learning/case-study/${id}` };
+  const [announcedAt, emailCount] = await Promise.all([getAnnouncedAt(id, shared.viewHref), countEmailRecipients()]);
   return (
-    <div>
-      <Link
-        href="/admin/learning/case-studies"
-        className="inline-flex items-center gap-2 text-sm text-slate-600 hover:text-teal-600 mb-6"
-      >
-        <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
-        Back to Case Studies
-      </Link>
-      <h1 className="font-serif text-3xl text-slate-900 mb-1">Edit Case Study</h1>
-      <p className="text-slate-600 text-sm mb-8">Update case study details.</p>
-      <CaseStudyForm action={updateCaseStudy} initialValues={caseStudy} />
+    <div className="app-page">
+      <PageHead title={item.title} back={{ href: '/admin/learning/case-studies', label: 'Case studies' }}>
+        <ItemMenu {...shared} consequence={scoreWarning(summary.attempts)} afterDelete="/admin/learning/case-studies" />
+      </PageHead>
+      <CaseForm item={item}>
+        <PublishPanel {...shared} issues={summary.issues} announcedAt={announcedAt} emailCount={emailCount} />
+      </CaseForm>
     </div>
   );
 }

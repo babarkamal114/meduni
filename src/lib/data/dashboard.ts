@@ -1,4 +1,4 @@
-import { createServerClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import {
   getWebinars,
   getPurchasedWebinarSlugsForUser,
@@ -34,7 +34,7 @@ export interface DashboardStats {
 }
 
 export async function getDashboardStats(userId: string): Promise<DashboardStats> {
-  const supabase = await createServerClient();
+  const supabase = createAdminClient();
 
   const [regResult, completionsResult, lessonRows, quizAttempts, contentQuizAttempts, regsForActive] =
     await Promise.all([
@@ -129,7 +129,7 @@ export async function getUpcomingWebinarsForDashboard(
   return upcoming;
 }
 
-export type RecentActivityType = 'lesson' | 'webinar_purchase' | 'quiz' | 'content_quiz';
+export type RecentActivityType = 'lesson' | 'webinar_purchase' | 'quiz' | 'content_quiz' | 'case_quiz';
 
 export interface RecentActivityItem {
   type: RecentActivityType;
@@ -160,10 +160,10 @@ export async function getRecentActivity(
   limit = 10,
   offset = 0
 ): Promise<RecentActivityItem[]> {
-  const supabase = await createServerClient();
+  const supabase = createAdminClient();
   const fetchLimit = offset + limit;
 
-  const [completionsRes, regsRes, quizRes, contentQuizRes] = await Promise.all([
+  const [completionsRes, regsRes, quizRes, contentQuizRes, caseQuizRes] = await Promise.all([
     supabase
       .from('user_lesson_completions')
       .select('lesson_id, completed_at')
@@ -185,6 +185,12 @@ export async function getRecentActivity(
     supabase
       .from('user_content_quiz_attempts')
       .select('content_item_id, score_percent, completed_at')
+      .eq('user_id', userId)
+      .order('completed_at', { ascending: false })
+      .limit(fetchLimit),
+    supabase
+      .from('user_case_study_quiz_attempts')
+      .select('case_study_id, score_percent, completed_at')
       .eq('user_id', userId)
       .order('completed_at', { ascending: false })
       .limit(fetchLimit),
@@ -231,7 +237,7 @@ export async function getRecentActivity(
         at: r.created_at,
         type: 'webinar_purchase',
         title: w?.title ?? 'Webinar',
-        meta: `${w?.price ? w.price + ' · ' : ''}${formatRelativeTime(r.created_at)}`,
+        meta: formatRelativeTime(r.created_at),
       });
     });
   }
@@ -251,7 +257,7 @@ export async function getRecentActivity(
         at: r.completed_at,
         type: 'quiz',
         title: titleById.get(r.lesson_id) ?? 'Quiz',
-        meta: `Score: ${r.score_percent}% · ${formatRelativeTime(r.completed_at)}`,
+        meta: `Scored ${r.score_percent}%, ${formatRelativeTime(r.completed_at)}`,
       });
     });
   }
@@ -272,10 +278,27 @@ export async function getRecentActivity(
           at: r.completed_at,
           type: 'content_quiz',
           title: titleById.get(r.content_item_id) ?? 'Content quiz',
-          meta: `Score: ${r.score_percent}% · ${formatRelativeTime(r.completed_at)}`,
+          meta: `Scored ${r.score_percent}%, ${formatRelativeTime(r.completed_at)}`,
         });
       }
     );
+  }
+
+  const caseRows = (caseQuizRes.data ?? []) as { case_study_id: string; score_percent: number; completed_at: string }[];
+  if (caseRows.length > 0) {
+    const { data: cases } = await supabase
+      .from('learning_case_studies')
+      .select('id, title')
+      .in('id', [...new Set(caseRows.map((row) => row.case_study_id))]);
+    const titleById = new Map((cases ?? []).map((c: { id: string; title: string }) => [c.id, c.title]));
+    caseRows.forEach((row) => {
+      items.push({
+        at: row.completed_at,
+        type: 'case_quiz',
+        title: titleById.get(row.case_study_id) ?? 'Case study',
+        meta: `Scored ${row.score_percent}%, ${formatRelativeTime(row.completed_at)}`,
+      });
+    });
   }
 
   items.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());

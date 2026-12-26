@@ -3,15 +3,9 @@
 import { createServerClient } from '@/lib/supabase/server';
 import { signInSchema, formatZodFieldErrors } from '@/lib/validations/auth';
 import { redirect } from 'next/navigation';
+import { safeRedirectPath } from '@/lib/auth/safe-redirect';
+import { setPendingEmail } from '@/lib/auth/pending-email';
 import type { AuthActionResult } from '@/types/actions';
-
-function getValidRedirect(formData: FormData): string | null {
-  const raw = formData.get('redirect');
-  if (typeof raw !== 'string' || !raw.trim()) return null;
-  const path = raw.trim();
-  if (!path.startsWith('/') || path.includes(':')) return null;
-  return path;
-}
 
 export async function loginAction(
   formData: FormData
@@ -31,7 +25,7 @@ export async function loginAction(
     };
   }
 
-  const redirectTo = getValidRedirect(formData) ?? '/dashboard';
+  const redirectTo = safeRedirectPath(formData.get('redirect')) ?? '/dashboard';
 
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     return {
@@ -44,10 +38,17 @@ export async function loginAction(
   const supabase = await createServerClient();
   const { error } = await supabase.auth.signInWithPassword(validation.data);
 
+  if (error?.code === 'email_not_confirmed' || /not confirmed/i.test(error?.message ?? '')) {
+    await setPendingEmail(validation.data.email);
+    redirect('/verify-email');
+  }
+
   if (error) {
     return {
       success: false,
-      error: error.message || 'Failed to sign in. Please check your credentials.',
+      error: /invalid login/i.test(error.message)
+        ? 'That email and password do not match. Check both, or reset your password.'
+        : error.message || 'We could not sign you in. Please try again.',
       fieldErrors: undefined,
     };
   }

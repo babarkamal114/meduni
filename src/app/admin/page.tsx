@@ -1,161 +1,138 @@
 import Link from 'next/link';
-import { getWebinars } from '@/lib/data/webinars';
-import { getModules, getCaseStudies, getContentItems } from '@/lib/data/learning';
-import { createAdminClient } from '@/lib/supabase/admin';
-import { Video, BookOpen, GraduationCap, FileText, Users, Ticket, TrendingUp } from 'lucide-react';
+import { WeekBars } from '@/components/admin/week-bars';
+import { AppIcon } from '@/components/dashboard/app-icon';
+import { Countdown } from '@/components/dashboard/countdown';
+import { PageHead } from '@/components/dashboard/page-head';
+import { LinkButton } from '@/components/marketing/link-button';
+import { listServices } from '@/lib/admin/services';
+import { countSpam, getOverview, listCases, listCourses, listMaterials, listModules, listWebinars } from '@/lib/data/admin';
+import { ukDate, ukDateTime } from '@/lib/utils/uk-time';
 
-async function getAdminStats() {
-  const supabase = createAdminClient();
+const number = (value: number): string => value.toLocaleString('en-GB');
 
-  const [usersResult, registrationsResult, recentUsersResult] = await Promise.all([
-    (supabase as any).from('profiles').select('id', { count: 'exact', head: true }),
-    (supabase as any).from('webinar_registrations').select('id', { count: 'exact', head: true }),
-    (supabase as any)
-      .from('profiles')
-      .select('id, full_name, email, created_at')
-      .order('created_at', { ascending: false })
-      .limit(5),
-  ]);
+export default async function AdminPage(): Promise<React.ReactElement> {
+  const [overview, webinars, modules, cases, materials, spam, { courses, loose }] = await Promise.all([getOverview(), listWebinars(), listModules(), listCases(), listMaterials(), countSpam(), listCourses()]);
 
-  return {
-    totalUsers: usersResult.count ?? 0,
-    totalRegistrations: registrationsResult.count ?? 0,
-    recentUsers: (recentUsersResult.data ?? []) as Array<{
-      id: string;
-      full_name: string | null;
-      email: string;
-      created_at: string;
-    }>,
-  };
-}
-
-export default async function AdminDashboardPage(): Promise<React.ReactElement> {
-  const [webinars, modules, caseStudies, contentItems, stats] = await Promise.all([
-    getWebinars(),
-    getModules(),
-    getCaseStudies(),
-    getContentItems(),
-    getAdminStats(),
-  ]);
-
-  const contentCards = [
-    {
-      href: '/admin/webinars',
-      label: 'Webinars',
-      description: 'Create and manage webinars',
-      count: webinars.length,
-      icon: Video,
-    },
-    {
-      href: '/admin/learning/modules',
-      label: 'Modules',
-      description: 'Build modules and steps',
-      count: modules.length,
-      icon: BookOpen,
-    },
-    {
-      href: '/admin/learning/case-studies',
-      label: 'Case Studies',
-      description: 'Maintain interactive scenarios',
-      count: caseStudies.length,
-      icon: GraduationCap,
-    },
-    {
-      href: '/admin/content',
-      label: 'Content',
-      description: 'Upload PDFs, videos, and quizzes',
-      count: contentItems.length,
-      icon: FileText,
-    },
+  const unfinished = (items: { id: string; title: string; isDraft: boolean; issues: string[] }[], base: string): { text: string; detail: string; href: string }[] =>
+    items.filter((item) => !item.isDraft).flatMap((item) => item.issues.map((issue) => ({ text: item.title, detail: issue, href: `${base}/${item.id}/edit` })));
+  const jobs = [
+    ...(spam
+      ? [{ text: spam === 1 ? 'One account looks like spam' : `${number(spam)} accounts look like spam`, detail: 'Check them, then delete them together.', href: '/admin/people?role=spam' }]
+      : []),
+    ...listServices()
+      .filter((service) => !service.ready)
+      .map((service) => ({ text: `${service.name} is not set up`, detail: service.without, href: '/admin/settings' })),
+    ...unfinished(webinars, '/admin/webinars'),
+    ...(courses === null ? [{ text: 'Courses are not switched on yet', detail: 'One database step is left.', href: '/admin/courses' }] : []),
+    ...(courses && loose.length ? [{ text: loose.length === 1 ? 'One module is not in a course' : `${loose.length} modules are not in a course`, detail: 'Learners only see modules that are in one.', href: '/admin/courses' }] : []),
+    ...(courses ?? []).filter((item) => !item.isDraft).flatMap((item) => item.issues.map((issue) => ({ text: item.title, detail: issue, href: `/admin/courses/${item.id}` }))),
+    ...unfinished(modules, '/admin/learning/modules'),
+    ...unfinished(cases, '/admin/learning/case-studies'),
+    ...unfinished(materials, '/admin/content'),
   ];
+  const drafts = [...(courses ?? []), ...webinars, ...modules, ...cases, ...materials].filter((item) => item.isDraft).length;
+  const next = webinars.filter((item) => item.stage === 'upcoming' && item.scheduledAt).sort((a, b) => a.scheduledAt!.localeCompare(b.scheduledAt!))[0];
 
   return (
-    <div>
-      <h1 className="font-serif text-3xl text-slate-900 mb-1">Admin Dashboard</h1>
-      <p className="mb-8 text-sm text-slate-600">
-        Platform overview and content management.
-      </p>
-
-      <div className="grid gap-4 sm:grid-cols-3 mb-8">
-        <div className="rounded-xl border border-black/[0.06] bg-white p-5">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-teal-500/10">
-              <Users className="h-5 w-5 text-teal-600" strokeWidth={1.5} />
-            </div>
-            <span className="text-sm text-slate-600">Total Users</span>
-          </div>
-          <p className="font-serif text-3xl text-slate-900">{stats.totalUsers}</p>
-        </div>
-        <div className="rounded-xl border border-black/[0.06] bg-white p-5">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-500/10">
-              <Ticket className="h-5 w-5 text-indigo-600" strokeWidth={1.5} />
-            </div>
-            <span className="text-sm text-slate-600">Webinar Registrations</span>
-          </div>
-          <p className="font-serif text-3xl text-slate-900">{stats.totalRegistrations}</p>
-        </div>
-        <div className="rounded-xl border border-black/[0.06] bg-white p-5">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-500/10">
-              <TrendingUp className="h-5 w-5 text-emerald-600" strokeWidth={1.5} />
-            </div>
-            <span className="text-sm text-slate-600">Total Content</span>
-          </div>
-          <p className="font-serif text-3xl text-slate-900">
-            {webinars.length + modules.length + caseStudies.length + contentItems.length}
-          </p>
-        </div>
-      </div>
-
-      <h2 className="font-serif text-xl text-slate-800 mb-4">Content Management</h2>
-      <div className="grid gap-4 sm:grid-cols-2 mb-8">
-        {contentCards.map((card) => {
-          const Icon = card.icon;
-          return (
-            <Link
-              key={card.href}
-              href={card.href}
-              className="rounded-xl border border-black/[0.06] bg-white p-5 transition hover:border-teal-300 hover:bg-teal-50/30"
-            >
-              <div className="mb-2 flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-teal-500/10">
-                  <Icon className="h-5 w-5 text-teal-600" strokeWidth={1.5} />
-                </div>
-                <span className="font-serif text-xl text-slate-800">{card.label}</span>
-              </div>
-              <p className="text-sm text-slate-600">{card.description}</p>
-              <p className="mt-3 text-sm font-semibold text-teal-700">{card.count} items</p>
-            </Link>
-          );
-        })}
-      </div>
-
-      {stats.recentUsers.length > 0 && (
-        <>
-          <h2 className="font-serif text-xl text-slate-800 mb-4">Recent Signups</h2>
-          <div className="rounded-xl border border-black/[0.06] bg-white overflow-hidden">
-            <div className="divide-y divide-slate-100">
-              {stats.recentUsers.map((u) => (
-                <div key={u.id} className="flex items-center justify-between px-5 py-3">
-                  <div>
-                    <p className="text-sm font-medium text-slate-800">
-                      {u.full_name || 'Unnamed user'}
-                    </p>
-                    <p className="text-xs text-slate-500">{u.email}</p>
-                  </div>
-                  <p className="text-xs text-slate-400">
-                    {new Date(u.created_at).toLocaleDateString('en-GB', {
-                      day: 'numeric',
-                      month: 'short',
-                    })}
-                  </p>
-                </div>
+    <div className="app-page">
+      <PageHead title="Overview" />
+      <div className="adm-lead">
+        <section className="adm-jobs">
+          <h2>{jobs.length ? `${jobs.length} ${jobs.length === 1 ? 'thing needs' : 'things need'} you` : 'Nothing needs you'}</h2>
+          {jobs.length ? (
+            <ul>
+              {jobs.slice(0, 7).map((job, index) => (
+                <li key={index}>
+                  <Link href={job.href} className="adm-job">
+                    <AppIcon name="warning" size={20} />
+                    <span>
+                      <strong>{job.text}</strong>
+                      {job.detail}
+                    </span>
+                    <AppIcon name="next" size={18} />
+                  </Link>
+                </li>
               ))}
-            </div>
+            </ul>
+          ) : (
+            <p>Every live webinar, lesson and file is complete.</p>
+          )}
+          {jobs.length > 7 ? <p>And {jobs.length - 7} more, marked in each list.</p> : null}
+          {drafts ? <p>{drafts === 1 ? 'One item is' : `${drafts} items are`} still in drafts.</p> : null}
+        </section>
+        <section className="app-session">
+          <h2>Next webinar</h2>
+          {next ? (
+            <>
+              <p className="app-session-title">{next.title}</p>
+              <p>{next.expert}</p>
+              <p>{ukDateTime(next.scheduledAt!)}</p>
+              <Countdown scheduledAt={next.scheduledAt!} duration={next.duration} />
+              <div className="mu-actions">
+                <LinkButton href={`/admin/webinars/${next.id}/attendees`} label={`${number(next.tickets)} ${next.tickets === 1 ? 'ticket' : 'tickets'}`} size="md" />
+                <Link className="app-textlink" href={`/admin/webinars/${next.id}/edit`}>
+                  Edit
+                </Link>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="app-session-title">Nothing is scheduled</p>
+              <p>Learners see an empty list until you publish one.</p>
+              <LinkButton href="/admin/webinars/new" label="Add webinar" size="md" />
+            </>
+          )}
+        </section>
+      </div>
+      <dl className="app-numbers">
+        <div>
+          <dt>People, {number(overview.newPeople)} new in 30 days</dt>
+          <dd>{number(overview.people)}</dd>
+        </div>
+        <div>
+          <dt>Tickets, {number(overview.newTickets)} new in 30 days</dt>
+          <dd>{number(overview.tickets)}</dd>
+        </div>
+        <div>
+          <dt>Lessons finished</dt>
+          <dd>{number(overview.lessonsFinished)}</dd>
+        </div>
+        <div>
+          <dt>Certificates earned</dt>
+          <dd>{number(overview.certificates)}</dd>
+        </div>
+      </dl>
+      <div className="app-columns">
+        <section>
+          <div className="app-title">
+            <h2>The last 12 weeks</h2>
           </div>
-        </>
-      )}
+          <div className="adm-charts">
+            <WeekBars title="new people" unit={['person', 'people']} weeks={overview.weeks.map((week) => ({ label: week.label, value: week.people }))} />
+            <WeekBars title="tickets" unit={['ticket', 'tickets']} weeks={overview.weeks.map((week) => ({ label: week.label, value: week.tickets }))} />
+          </div>
+        </section>
+        <section>
+          <div className="app-title">
+            <h2>Latest</h2>
+            <Link href="/admin/people">See people</Link>
+          </div>
+          {overview.recent.length ? (
+            <ul className="app-log adm-log">
+              {overview.recent.map((item) => (
+                <li key={item.id}>
+                  <p>
+                    <Link href={item.href}>{item.name}</Link> {item.text}
+                    <small>{ukDate(item.at)}</small>
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="app-quiet">New sign-ups and tickets will appear here.</p>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

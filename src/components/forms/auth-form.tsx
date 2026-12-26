@@ -1,199 +1,142 @@
 'use client';
 
-import { useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
-import { SubmitButton } from './submit-button';
-import { Button } from '@/components/ui/button';
-import { FormField } from './form-field';
-import { ApiErrorAlert } from '@/components/ui/api-error-alert';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
+import { Button } from '@astryxdesign/core/Button';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { useStageProgress } from '@/components/auth/auth-stage';
+import { HumanCheck } from '@/components/auth/human-check';
+import { PasswordField } from '@/components/auth/password-field';
 import type { AuthActionResult } from '@/types/actions';
-import { isRedirectError } from 'next/dist/client/components/redirect-error';
 
 interface AuthFormProps {
   action: (formData: FormData) => Promise<AuthActionResult>;
   mode: 'signin' | 'signup';
   redirect?: string | null;
-  oauthProviders?: {
-    google?: boolean;
-    apple?: boolean;
-  };
 }
 
-export function AuthForm({
-  action,
-  mode,
-  redirect: redirectUrl,
-  oauthProviders = {},
-}: AuthFormProps): React.ReactElement {
-  const [error, setError] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string[]> | undefined>(undefined);
+const looksLikeEmail = (value: string): boolean => /^\S+@\S+\.\S+$/.test(value);
 
-  const mutation = useMutation({
-    mutationFn: (formData: FormData) => action(formData),
-  });
+export function AuthForm({ action, mode, redirect }: AuthFormProps): React.ReactElement {
+  const signingUp = mode === 'signup';
+  const [values, setValues] = useState({ full_name: '', email: '', password: '' });
+  const [errors, setErrors] = useState<Record<string, string[]>>({});
+  const [problem, setProblem] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+  const openedAt = useRef(0);
+  const trap = useRef<HTMLInputElement>(null);
+  const [human, setHuman] = useState('');
+  const [wantsNews, setWantsNews] = useState(false);
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    openedAt.current = Date.now();
+  }, []);
 
-  const handleSubmit = async (formData: FormData) => {
-    setError(null);
-    setFieldErrors(undefined);
-    try {
-      const result = await mutation.mutateAsync(formData);
-      if (!result.success) {
-        setError(result.error);
-        setFieldErrors(result.fieldErrors);
-      }
-    } catch (e) {
-      if (isRedirectError(e)) throw e;
-      setError('Something went wrong. Please try again.');
+  const steps = [looksLikeEmail(values.email), signingUp ? values.password.length >= 8 : values.password.length > 0];
+  if (signingUp) steps.push(values.full_name.trim().length > 1);
+  useStageProgress(steps.filter(Boolean).length / steps.length);
+
+  const set = (field: keyof typeof values) => (value: string): void => {
+    setValues((now) => ({ ...now, [field]: value }));
+    setErrors(({ [field]: _cleared, ...rest }) => rest);
+  };
+
+  const submit = (event: React.FormEvent): void => {
+    event.preventDefault();
+    setProblem(null);
+    setErrors({});
+    const data = new FormData();
+    data.set('email', values.email.trim());
+    data.set('password', values.password);
+    if (signingUp) {
+      data.set('full_name', values.full_name.trim());
+      data.set('website', trap.current?.value ?? '');
+      data.set('seconds', String((Date.now() - openedAt.current) / 1000));
+      data.set('human', human);
+      if (wantsNews) data.set('news', 'on');
     }
+    if (redirect) data.set('redirect', redirect);
+    startTransition(async () => {
+      const result = await action(data);
+      if (!result || result.success) return;
+      setHuman('');
+      setRound((now) => now + 1);
+      setErrors(result.fieldErrors ?? {});
+      setProblem(result.error || null);
+    });
   };
 
-  const handleOAuthSignIn = async (provider: 'google' | 'apple') => {
-    setError(`OAuth sign-in with ${provider} is not yet implemented`);
-  };
-
-  const isPending = mutation.isPending;
+  const status = (field: string): { type: 'error'; message: string } | undefined =>
+    errors[field] ? { type: 'error', message: errors[field][0] } : undefined;
+  const other = `${signingUp ? '/sign-in' : '/sign-up'}${redirect ? `?redirect=${encodeURIComponent(redirect)}` : ''}`;
 
   return (
-    <>
-      <ApiErrorAlert
-        message={error?.trim() ? error : null}
-        onDismiss={() => setError(null)}
-        autoDismissMs={6000}
-      />
-      <form action={handleSubmit} className="space-y-4">
-      {redirectUrl && (
-        <input type="hidden" name="redirect" value={redirectUrl} />
-      )}
-      {mode === 'signup' && (
-        <FormField
-          id="full_name"
-          name="full_name"
-          label="Full Name"
-          type="text"
-          placeholder="John Doe"
-          disabled={isPending}
-          error={fieldErrors?.full_name?.[0]}
+    <form className="auth-form" onSubmit={submit} noValidate>
+      {problem ? (
+        <p role="alert" className="app-notice is-error">
+          {problem}
+        </p>
+      ) : null}
+      {signingUp ? (
+        <TextInput
+          label="Full name"
+          description="This is the name on your certificates."
+          size="lg"
+          width="100%"
+          autoComplete="name"
+          value={values.full_name}
+          onChange={set('full_name')}
+          status={status('full_name')}
         />
-      )}
-
-      <FormField
-        id="email"
-        name="email"
-        label="Email"
+      ) : null}
+      <TextInput
+        label="Email address"
         type="email"
-        placeholder="you@example.com"
-        required
-        disabled={isPending}
-        error={fieldErrors?.email?.[0]}
+        size="lg"
+        width="100%"
+        autoComplete="email"
+        value={values.email}
+        onChange={set('email')}
+        status={status('email')}
       />
-
-      <FormField
-        id="password"
-        name="password"
+      <PasswordField
         label="Password"
-        type="password"
-        placeholder="••••••••"
-        required
-        disabled={isPending}
-        error={fieldErrors?.password?.[0]}
+        value={values.password}
+        onChange={set('password')}
+        autoComplete={signingUp ? 'new-password' : 'current-password'}
+        error={errors.password?.[0]}
+        meter={signingUp}
       />
-
-      <SubmitButton className="w-full" disabled={isPending} pending={isPending}>
-        {mode === 'signin' ? 'Sign In' : 'Create Account'}
-      </SubmitButton>
-
-      {mode === 'signin' && (
-        <div className="text-center text-sm">
-          <Link
-            href="/reset-password"
-            className="text-primary hover:underline"
-          >
-            Forgot password?
-          </Link>
-        </div>
+      {signingUp ? null : (
+        <p>
+          <Link href="/reset-password">Forgotten your password?</Link>
+        </p>
       )}
-
-      <div className="text-center text-sm text-slate-600">
-        {mode === 'signin' ? (
-          <>
-            Don&apos;t have an account?{' '}
-            <Link href="/sign-up" className="text-primary hover:underline">
-              Sign up
-            </Link>
-          </>
-        ) : (
-          <>
-            Already have an account?{' '}
-            <Link href="/sign-in" className="text-primary hover:underline">
-              Sign in
-            </Link>
-          </>
-        )}
-      </div>
-
-      {(oauthProviders.google || oauthProviders.apple) && (
+      {signingUp ? (
         <>
-          <div className="relative">
-            <div className="absolute inset-0 flex items-center">
-              <span className="w-full border-t" />
-            </div>
-            <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-background px-2 text-muted-foreground">
-                Or continue with
-              </span>
-            </div>
+          {/* People never see this box. Bots fill in every field they find. */}
+          <div className="mu-visually-hidden" aria-hidden="true">
+            <label>
+              Website
+              <input ref={trap} name="website" tabIndex={-1} autoComplete="off" />
+            </label>
           </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            {oauthProviders.google && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => handleOAuthSignIn('google')}
-                disabled={isPending}
-                className="w-full"
-              >
-                <svg className="mr-2 h-4 w-4" viewBox="0 0 24 24">
-                  <path
-                    d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                    fill="#4285F4"
-                  />
-                  <path
-                    d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                    fill="#34A853"
-                  />
-                  <path
-                    d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-                    fill="#FBBC05"
-                  />
-                  <path
-                    d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-                    fill="#EA4335"
-                  />
-                </svg>
-                Google
-              </Button>
-            )}
-
-            {oauthProviders.apple && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => handleOAuthSignIn('apple')}
-                disabled={isPending}
-                className="w-full"
-              >
-                <svg className="mr-2 h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M17.05 20.28c-.98.95-2.05.88-3.08.4-1.09-.5-2.08-.48-3.24 0-1.44.62-2.2.44-3.06-.4C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09l.01-.01zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z" />
-                </svg>
-                Apple
-              </Button>
-            )}
-          </div>
+          <label className="app-tick">
+            <input type="checkbox" checked={wantsNews} onChange={(event) => setWantsNews(event.target.checked)} />
+            Email me about new webinars and courses
+          </label>
+          <HumanCheck round={round} onToken={setHuman} />
         </>
-      )}
+      ) : null}
+      <Button type="submit" label={signingUp ? 'Create account' : 'Sign in'} variant="primary" size="lg" width="100%" isLoading={isPending} />
+      {signingUp ? (
+        <p className="auth-terms">
+          By creating an account you agree to our <Link href="/terms">terms</Link>. Our <Link href="/privacy">privacy policy</Link> explains how we use your details.
+        </p>
+      ) : null}
+      <p>
+        {signingUp ? 'Already have an account?' : 'New to MedUni?'} <Link href={other}>{signingUp ? 'Sign in' : 'Create a free account'}</Link>
+      </p>
     </form>
-    </>
   );
 }

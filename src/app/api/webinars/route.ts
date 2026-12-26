@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getPurchasedWebinarSlugs } from '@/app/dashboard/webinars/actions';
-import { getWebinars, withPurchased } from '@/lib/data/webinars';
+import { getWebinars, withoutPrivateLinks, withPurchased } from '@/lib/data/webinars';
 
 export async function GET(): Promise<NextResponse> {
   try {
@@ -8,7 +8,7 @@ export async function GET(): Promise<NextResponse> {
       getWebinars(),
       getPurchasedWebinarSlugs(),
     ]);
-    const webinarsWithPurchased = withPurchased(webinars, purchasedSlugs);
+    const webinarsWithPurchased = withPurchased(webinars.map(withoutPrivateLinks), purchasedSlugs);
     return NextResponse.json({ webinars: webinarsWithPurchased, purchasedSlugs });
   } catch (err) {
     console.error('GET /api/webinars error', err);

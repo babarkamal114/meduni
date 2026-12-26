@@ -1,5 +1,6 @@
 'use server';
 
+import { siteConfig } from '@/config/site';
 import { createServerClient } from '@/lib/supabase/server';
 
 export async function requestPasswordReset(
@@ -10,7 +11,7 @@ export async function requestPasswordReset(
   }
 
   const supabase = await createServerClient();
-  const redirectTo = `${process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'}/auth/callback?next=/dashboard/settings`;
+  const redirectTo = `${siteConfig.url}/auth/callback?next=/update-password`;
 
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
     redirectTo,

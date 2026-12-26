@@ -1,43 +1,26 @@
 'use server';
 
-import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
 import { requireAdmin } from '@/lib/auth/requireAdmin';
-import { updateSiteSetting } from '@/lib/data/settings';
+import { updateSiteSetting, type PricingConfig } from '@/lib/data/settings';
+import { formatZodFieldErrors } from '@/lib/validations/admin';
+import type { AdminActionResult } from '@/types/actions';
 
 const pricingSchema = z.object({
-  min_price: z.number().min(1, 'Minimum price must be at least £1'),
-  max_price: z.number().min(1, 'Maximum price must be at least £1'),
-  default_price: z.number().min(1, 'Default price must be at least £1'),
-  display_text: z.string().min(1, 'Display text is required'),
-  description: z.string().min(1, 'Description is required'),
-}).refine((data) => data.max_price >= data.min_price, {
-  message: 'Maximum price must be greater than or equal to minimum price',
-  path: ['max_price'],
+  min_price: z.number(),
+  max_price: z.number(),
+  default_price: z.number('Enter a price in pounds').min(0.3, 'Stripe cannot take less than £0.30').max(5000, 'Check the price'),
+  display_text: z.string().trim().min(1, 'Add a headline price').max(60, 'Keep this under 60 characters'),
+  description: z.string().trim().min(1, 'Add a description').max(500, 'Keep this under 500 characters'),
 });
 
-export async function updatePricingSettings(
-  formData: FormData
-): Promise<{ success: boolean; error?: string }> {
+export async function updatePricingSettings(input: PricingConfig): Promise<AdminActionResult> {
   await requireAdmin();
-
-  const result = pricingSchema.safeParse({
-    min_price: Number(formData.get('min_price')),
-    max_price: Number(formData.get('max_price')),
-    default_price: Number(formData.get('default_price')),
-    display_text: formData.get('display_text') as string,
-    description: formData.get('description') as string,
-  });
-
-  if (!result.success) {
-    return { success: false, error: result.error.issues[0]?.message ?? 'Invalid input' };
-  }
-
-  const updateResult = await updateSiteSetting('pricing', result.data);
-  if (updateResult.success) {
-    revalidatePath('/');
-    revalidatePath('/pricing');
-    revalidatePath('/how-we-teach');
-  }
-  return updateResult;
+  const parsed = pricingSchema.safeParse(input);
+  if (!parsed.success) return { success: false, error: 'Some details need fixing.', fieldErrors: formatZodFieldErrors(parsed.error) };
+  const { success } = await updateSiteSetting('pricing', parsed.data);
+  if (!success) return { success: false, error: 'It could not be saved. Try again.' };
+  revalidatePath('/', 'layout');
+  return { success: true };
 }

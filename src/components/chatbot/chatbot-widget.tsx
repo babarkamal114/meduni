@@ -1,28 +1,44 @@
 'use client';
 
-import { useState } from 'react';
-import { MessageCircle } from 'lucide-react';
-import { ChatbotWindow } from './chatbot-window';
+import './chatbot.css';
+import dynamic from 'next/dynamic';
+import { useEffect, useRef, useState } from 'react';
+import { readChat, saveChat } from './use-chat';
 
-export function ChatbotWidget(): React.ReactElement {
+// Loaded the first time someone opens it, so it costs nothing on a page view.
+const load = (): Promise<typeof import('./chatbot-window')> => import('./chatbot-window');
+const ChatbotWindow = dynamic(() => load().then((file) => file.ChatbotWindow), { ssr: false });
+
+interface ChatbotWidgetProps {
+  isAi: boolean;
+  userId: string | null;
+}
+
+export function ChatbotWidget({ isAi, userId }: ChatbotWidgetProps): React.ReactElement {
   const [isOpen, setIsOpen] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const who = userId ?? 'visitor';
+
+  // Stays open when a wide screen moves from the public site to the dashboard.
+  useEffect(() => {
+    if (readChat(who).isOpen && window.matchMedia('(min-width: 641px)').matches) setIsOpen(true);
+  }, [who]);
+
+  const toggle = (next: boolean): void => {
+    setIsOpen(next);
+    saveChat(who, { isOpen: next });
+    if (!next) requestAnimationFrame(() => opener.current?.focus());
+  };
 
   return (
-    <div className="fixed bottom-6 right-6 z-40">
-      <button
-        type="button"
-        onClick={() => setIsOpen(!isOpen)}
-        className="w-14 h-14 rounded-full bg-teal-600 text-white flex items-center justify-center shadow-lg shadow-teal-500/25 hover:shadow-teal-500/40 hover:scale-105 transition-all"
-        aria-label={isOpen ? 'Close chat' : 'Open chat'}
-      >
-        <MessageCircle className="w-6 h-6" />
+    <div className={`chat ${isOpen ? 'is-open' : ''}`}>
+      {isOpen ? <ChatbotWindow key={who} isAi={isAi} userId={userId} onClose={() => toggle(false)} /> : null}
+      <button ref={opener} type="button" className="chat-opener" aria-expanded={isOpen} aria-label="Ask a question" onPointerEnter={() => void load()} onClick={() => toggle(!isOpen)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 5h16v11.5h-8.5L7 20.5v-4H4zM7 11h2.2l1.3-2.5 2 5 1.4-2.5H17" />
+        </svg>
+        <span>Ask a question</span>
       </button>
-      {isOpen && (
-        <div className="absolute bottom-20 right-0 w-80">
-          <ChatbotWindow onClose={() => setIsOpen(false)} />
-        </div>
-      )}
     </div>
   );
 }
-

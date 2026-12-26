@@ -1,189 +1,128 @@
 'use client';
 
-import { useState, useMemo } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { DashboardTabs } from '@/components/dashboard/dashboard-tabs';
-import { DashboardWebinarTicketCard } from '@/components/dashboard/dashboard-webinar-ticket-card';
-import type { WebinarTicketStatus, WebinarForModal } from '@/components/dashboard/dashboard-webinar-ticket-card';
-import { TicketPurchaseModal } from '@/components/dashboard/ticket-purchase-modal';
-import type { TicketPurchaseModalData } from '@/components/dashboard/ticket-purchase-modal';
-import { EmptyState } from '@/components/dashboard/empty-state';
-import {
-  useWebinars,
-  usePurchaseWebinarTicket,
-  getWebinarsQueryKey,
-  getWebinarQueryKey,
-} from '@/hooks/use-webinars';
-import { Video, Loader2 } from 'lucide-react';
-import type { Webinar } from '@/lib/data/webinars';
+import { useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { Button } from '@astryxdesign/core/Button';
+import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
+import { useToast } from '@astryxdesign/core/Toast';
+import { LinkButton } from '@/components/marketing/link-button';
+import { formatLength, formatPrice, isOpen } from '@/components/marketing/webinar-format';
+import type { LearnerWebinar } from '@/lib/data/learner';
+import { Countdown } from './countdown';
+import { TicketPurchaseModal } from './ticket-purchase-modal';
 
-const TABS = [
-  { id: 'all', label: 'All' },
-  { id: 'upcoming', label: 'Upcoming' },
-  { id: 'recorded', label: 'Recorded' },
-  { id: 'purchased', label: 'My Webinars' },
-];
+type Tab = 'upcoming' | 'replays' | 'mine';
 
-interface WebinarsContentProps {
-  /** Optional initial data from server; when not provided, data is fetched via TanStack Query. */
-  initialWebinars?: Webinar[];
-  initialPurchasedSlugs?: string[];
-}
+const EMPTY: Record<Tab, string> = {
+  upcoming: 'No live dates right now. You will get a notification when a session is added.',
+  replays: 'No replays yet. Each webinar appears here after it has been recorded.',
+  mine: 'You have no webinars yet. Pick one from Upcoming or Replays.',
+};
 
-function getCtaLabel(w: Webinar, hasAccess: boolean): string {
-  if (w.status === 'recorded') {
-    return hasAccess ? 'Watch Now' : 'Buy Ticket';
-  }
-  return hasAccess ? 'Join Webinar' : 'Buy Ticket';
-}
+const sessionDay = (at: string): { day: string; month: string; rest: string } => {
+  const format = (options: Intl.DateTimeFormatOptions): string => new Date(at).toLocaleString('en-GB', { timeZone: 'Europe/London', ...options });
+  return { day: format({ day: 'numeric' }), month: format({ month: 'short' }), rest: `${format({ weekday: 'short' })} ${format({ hour: '2-digit', minute: '2-digit' })}` };
+};
 
-function toWebinarForModal(w: Webinar): WebinarForModal {
-  return {
-    slug: w.slug,
-    title: w.title,
-    expert: w.expert,
-    dateLabel: w.dateLabel,
-    duration: w.duration,
-    price: w.price,
-    status: w.status as WebinarTicketStatus,
-  };
-}
-
-function toModalData(w: Webinar): TicketPurchaseModalData {
-  return {
-    title: w.title,
-    expert: w.expert,
-    date: w.dateLabel,
-    duration: w.duration,
-    price: w.price,
-    type: w.status === 'recorded' ? 'recorded' : w.status === 'live' ? 'live' : 'upcoming',
-  };
-}
-
-export function WebinarsContent({
-  initialWebinars: initialWebinarsProp,
-  initialPurchasedSlugs: initialPurchasedSlugsProp = [],
-}: WebinarsContentProps): React.ReactElement {
-  const initialData =
-    initialWebinarsProp?.length !== undefined && initialWebinarsProp.length > 0
-      ? { webinars: initialWebinarsProp, purchasedSlugs: initialPurchasedSlugsProp }
-      : undefined;
-  const { data, isLoading, isError, error } = useWebinars(initialData);
-  const purchaseMutation = usePurchaseWebinarTicket();
-  const queryClient = useQueryClient();
-  const [tab, setTab] = useState('all');
-  const [modalOpen, setModalOpen] = useState(false);
-  const [selectedWebinar, setSelectedWebinar] = useState<Webinar | null>(null);
-
-  const initialWebinars = data?.webinars ?? initialWebinarsProp ?? [];
-  const initialPurchasedSlugs = data?.purchasedSlugs ?? initialPurchasedSlugsProp;
-
-  const filtered = useMemo(() => {
-    if (tab === 'all') return initialWebinars;
-    if (tab === 'upcoming')
-      return initialWebinars.filter((w) => w.status === 'live' || w.status === 'upcoming');
-    if (tab === 'recorded') return initialWebinars.filter((w) => w.status === 'recorded');
-    return initialWebinars.filter(
-      (w) => w.purchased || initialPurchasedSlugs.includes(w.slug)
-    );
-  }, [tab, initialWebinars, initialPurchasedSlugs]);
-
-  const handleGetTicket = (webinar: WebinarForModal) => {
-    const full = initialWebinars.find((w) => w.slug === webinar.slug);
-    if (full) {
-      setSelectedWebinar(full);
-      setModalOpen(true);
-    }
-  };
-
-  const handlePurchaseSuccess = (slug: string) => {
-    setModalOpen(false);
-    setSelectedWebinar(null);
-    queryClient.invalidateQueries({ queryKey: getWebinarsQueryKey() });
-    queryClient.invalidateQueries({ queryKey: getWebinarQueryKey(slug) });
-  };
-
-  const handlePurchase: (slug: string) => Promise<{ success: true; slug: string } | { success: false; error: string }> = async (slug) => {
-    try {
-      const result = await purchaseMutation.mutateAsync(slug);
-      return { success: true, slug: result.slug };
-    } catch (e) {
-      return { success: false, error: e instanceof Error ? e.message : 'Purchase failed' };
-    }
-  };
+export function WebinarsContent({ webinars }: { webinars: LearnerWebinar[] }): React.ReactElement {
+  const router = useRouter();
+  const toast = useToast();
+  const groups = useMemo(
+    () => ({
+      upcoming: webinars.filter((webinar) => isOpen(webinar)),
+      replays: webinars.filter((webinar) => webinar.status === 'recorded'),
+      mine: webinars.filter((webinar) => webinar.purchased),
+    }),
+    [webinars]
+  );
+  const [tab, setTab] = useState<Tab>(groups.upcoming.length || !groups.replays.length ? 'upcoming' : 'replays');
+  const [buying, setBuying] = useState<LearnerWebinar | null>(null);
 
   return (
-    <div className="px-6 lg:px-8 py-8 max-w-[1400px]">
-      <div className="flex items-center justify-between mb-8">
-        <div>
-          <h1 className="font-serif text-3xl text-slate-900 mb-1">Webinars</h1>
-          <p className="text-slate-600 text-sm">
-            Browse, register, and attend expert-led sessions
-          </p>
-        </div>
+    <>
+      <div className="app-filters">
+        <SegmentedControl label="Show" value={tab} onChange={(value) => setTab(value as Tab)}>
+          <SegmentedControlItem value="upcoming" label="Upcoming" />
+          <SegmentedControlItem value="replays" label="Replays" />
+          <SegmentedControlItem value="mine" label={`Mine${groups.mine.length ? ` (${groups.mine.length})` : ''}`} />
+        </SegmentedControl>
       </div>
-      <DashboardTabs tabs={TABS} value={tab} onChange={setTab} className="mb-8" />
 
-      {isLoading && initialWebinars.length === 0 ? (
-        <div className="flex items-center justify-center py-16" aria-busy="true">
-          <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
-        </div>
-      ) : isError ? (
-        <EmptyState
-          icon={Video}
-          title="Could not load webinars"
-          description={error instanceof Error ? error.message : 'Something went wrong. Try again.'}
-          actionLabel="Back to Overview"
-          actionHref="/dashboard"
-        />
-      ) : filtered.length === 0 ? (
-        <EmptyState
-          icon={Video}
-          title="No webinars yet"
-          description={
-            tab === 'purchased'
-              ? "You haven't registered for any webinars. Browse All or Upcoming to find one."
-              : "No webinars match this filter. Check back later or try another tab."
+      {groups[tab].length === 0 ? <p className="app-quiet">{EMPTY[tab]}</p> : null}
+
+      <ul className="app-sessions">
+        {groups[tab].map((webinar) => {
+          const recorded = webinar.status === 'recorded';
+          const when = webinar.scheduledAt && !recorded ? sessionDay(webinar.scheduledAt) : null;
+          const href = `/dashboard/webinars/${webinar.slug}`;
+          return (
+            <li key={webinar.id}>
+              <p className="app-day">
+                {when ? (
+                  <>
+                    <strong>{when.day}</strong>
+                    <span>{when.month}</span>
+                    <small>{when.rest}</small>
+                  </>
+                ) : (
+                  <span>{recorded ? 'Replay' : 'Date soon'}</span>
+                )}
+              </p>
+              <div>
+                <h2>
+                  <Link href={href}>{webinar.title}</Link>
+                </h2>
+                <p>{webinar.expert}</p>
+                <p className="app-meta">
+                  {[webinar.discipline, formatLength(webinar.duration)].filter(Boolean).join(', ')}
+                  {!recorded && isOpen(webinar) && webinar.scheduledAt ? (
+                    <>
+                      . <Countdown scheduledAt={webinar.scheduledAt} duration={webinar.duration} />
+                    </>
+                  ) : null}
+                </p>
+              </div>
+              <div className="app-session-buy">
+                {webinar.purchased ? (
+                  <LinkButton
+                    href={recorded && webinar.hasReplay ? `${href}/replay` : href}
+                    label={recorded ? (webinar.hasReplay ? 'Watch replay' : 'View') : 'Open session'}
+                    size="md"
+                  />
+                ) : recorded || isOpen(webinar) ? (
+                  <>
+                    <strong>{formatPrice(webinar.price)}</strong>
+                    <Button label={recorded ? 'Buy replay' : 'Get ticket'} variant="secondary" size="md" onClick={() => setBuying(webinar)} />
+                  </>
+                ) : null}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      <TicketPurchaseModal
+        open={buying !== null}
+        onOpenChange={(open) => !open && setBuying(null)}
+        data={
+          buying && {
+            title: buying.title,
+            expert: buying.expert,
+            date: buying.dateLabel,
+            duration: buying.duration,
+            price: buying.price,
+            type: buying.status,
           }
-          actionLabel="Back to Overview"
-          actionHref="/dashboard"
-        />
-      ) : (
-        <>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filtered.map((w, index) => {
-              const hasAccess = w.purchased || initialPurchasedSlugs.includes(w.slug);
-              return (
-                <DashboardWebinarTicketCard
-                  key={w.id}
-                  slug={w.slug}
-                  title={w.title}
-                  expert={w.expert}
-                  dateLabel={w.dateLabel}
-                  duration={w.duration}
-                  price={w.price}
-                  status={w.status as WebinarTicketStatus}
-                  statusLabel={w.statusLabel}
-                  ctaLabel={getCtaLabel(w, hasAccess)}
-                  description={w.outcomes?.[0] ?? (w.outcomes && w.outcomes.length > 1 ? w.outcomes.slice(0, 2).join(' · ') : null)}
-                  variantIndex={index}
-                  hasAccess={hasAccess}
-                  onGetTicket={handleGetTicket}
-                  webinarForModal={toWebinarForModal(w)}
-                />
-              );
-            })}
-          </div>
-          <TicketPurchaseModal
-            open={modalOpen}
-            onOpenChange={setModalOpen}
-            data={selectedWebinar ? toModalData(selectedWebinar) : null}
-            webinarSlug={selectedWebinar?.slug}
-            onSuccess={handlePurchaseSuccess}
-            onPurchase={handlePurchase}
-          />
-        </>
-      )}
-    </div>
+        }
+        webinarSlug={buying?.slug}
+        onSuccess={() => {
+          setBuying(null);
+          setTab('mine');
+          toast({ body: 'Ticket confirmed. It is saved under Mine.' });
+          router.refresh();
+        }}
+      />
+    </>
   );
 }

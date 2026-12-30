@@ -1,8 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button } from '@astryxdesign/core/Button';
+import { useToast } from '@astryxdesign/core/Toast';
 import { finishLesson, type LessonProgress } from '@/app/dashboard/learning/actions';
 import { LinkButton } from '@/components/marketing/link-button';
 import { AppIcon } from './app-icon';
@@ -17,7 +19,10 @@ interface NextStep {
 export function Unlocked({ progress, next, courseHref }: { progress: LessonProgress; next: NextStep | null; courseHref: string }): React.ReactElement {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => box.current?.focus({ preventScroll: true }), []);
-  const title = progress.courseDone ? 'Course finished' : progress.moduleDone ? 'Module finished' : 'Lesson finished';
+  const { certificate, finalQuiz } = progress;
+  const goOn = next && !progress.courseDone ? next : null;
+  const title = finalQuiz ? 'Every module finished' : progress.courseDone ? 'Course finished' : progress.moduleDone ? 'Module finished' : 'Lesson finished';
+  const text = certificate ? 'You passed the final quiz, and your certificate is ready.' : finalQuiz ? 'The final quiz is open. Pass it to earn your certificate.' : goOn ? `“${goOn.title}” is now open.` : 'You have finished every lesson here.';
   return (
     <div className="unlocked" ref={box} tabIndex={-1} role="status">
       <span className="unlocked-lock" aria-hidden="true">
@@ -28,15 +33,23 @@ export function Unlocked({ progress, next, courseHref }: { progress: LessonProgr
       </span>
       <div>
         <h2>{title}</h2>
-        <p>{next && !progress.courseDone ? `“${next.title}” is now open.` : 'You have finished every lesson here.'}</p>
+        <p>{text}</p>
       </div>
       <div className="mu-actions">
-        {next && !progress.courseDone ? <LinkButton href={next.href} label={next.isQuiz ? 'Take the quiz' : 'Start next lesson'} /> : <LinkButton href={courseHref} label="Back to the course" />}
-        {progress.certificate ? (
-          <a className="app-textlink" href={progress.certificate}>
-            See your certificate
-          </a>
+        {certificate ? (
+          <LinkButton href={certificate} label="See your certificate" />
+        ) : finalQuiz ? (
+          <LinkButton href={finalQuiz} label="Take the final quiz" />
+        ) : goOn ? (
+          <LinkButton href={goOn.href} label={goOn.isQuiz ? 'Take the quiz' : 'Start next lesson'} />
         ) : null}
+        {certificate || finalQuiz ? (
+          <Link className="app-textlink" href={courseHref}>
+            Back to the course
+          </Link>
+        ) : goOn ? null : (
+          <LinkButton href={courseHref} label="Back to the course" />
+        )}
       </div>
     </div>
   );
@@ -53,6 +66,7 @@ interface LessonCompleteButtonProps {
 export function LessonCompleteButton({ lessonId, completed, next, courseHref }: LessonCompleteButtonProps): React.ReactElement {
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
+  const toast = useToast();
   const [progress, setProgress] = useState<LessonProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [watched, setWatched] = useState(false);
@@ -64,11 +78,18 @@ export function LessonCompleteButton({ lessonId, completed, next, courseHref }: 
   }, []);
 
   if (progress) return <Unlocked progress={progress} next={next} courseHref={courseHref} />;
-  if (completed) return <LinkButton href={next?.href ?? courseHref} label={next ? (next.isQuiz ? 'Go to the quiz' : 'Next lesson') : 'Back to the course'} />;
+  if (completed) {
+    return (
+      <div className="lesson-finish">
+        <LinkButton href={next?.href ?? courseHref} label={next ? (next.isQuiz ? 'Go to the quiz' : 'Next lesson') : 'Back to the course'} />
+        <p className="app-meta">{next ? `Next: ${next.title}` : 'You have finished this lesson.'}</p>
+      </div>
+    );
+  }
   return (
     <div className={`lesson-finish ${watched ? 'is-ready' : ''}`}>
       <Button
-        label="Mark as finished"
+        label={!next ? 'Finish this lesson' : next.isQuiz ? 'Finish and take the quiz' : 'Finish and continue'}
         variant="primary"
         size="lg"
         isLoading={isPending}
@@ -77,6 +98,12 @@ export function LessonCompleteButton({ lessonId, completed, next, courseHref }: 
             setError(null);
             const result = await finishLesson(lessonId).catch((): LessonProgress => ({ error: 'That could not be saved. Check your connection and try again.' }));
             if (result.error) return setError(result.error);
+            if (next && !result.moduleDone) {
+              // Nothing to celebrate yet, so go straight on to the lesson this opened.
+              toast({ body: 'Finished. On to the next one.' });
+              router.push(next.href);
+              return;
+            }
             setProgress(result);
             router.refresh();
           })
@@ -87,7 +114,7 @@ export function LessonCompleteButton({ lessonId, completed, next, courseHref }: 
           {error}
         </p>
       ) : (
-        <p className="app-meta">{watched ? 'That is the end of the video. Mark it as finished to carry on.' : next ? `This opens “${next.title}”.` : 'This is the last lesson.'}</p>
+        <p className="app-meta">{watched ? 'That is the end of the video. Finish the lesson when you are ready.' : next ? `Next: ${next.title}` : 'This is the last lesson.'}</p>
       )}
     </div>
   );

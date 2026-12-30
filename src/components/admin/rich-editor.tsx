@@ -9,7 +9,7 @@ import { StarterKit } from '@tiptap/starter-kit';
 import { AppIcon, type AppIconName } from '@/components/dashboard/app-icon';
 import { isBlank, parseDocument, safeUrl } from '@/lib/content/document';
 import { Callout } from './callout-node';
-import { uploadFile } from './upload-field';
+import { uploadFile } from '@/lib/storage/upload';
 
 interface RichEditorProps {
   label: string;
@@ -124,11 +124,21 @@ export function RichEditor({ label, value, onChange, placeholder = 'Write here, 
     editor?.chain().focus().setImage({ src: result.url, alt: '' }).run();
     setNote({ text: 'Picture added. Click it to describe it for people who cannot see it.' });
   };
+  const addPdf = async (file: File): Promise<void> => {
+    setNote({ text: 'Uploading the PDF…' });
+    const result = await uploadFile(file, (percent) => setNote({ text: `Uploading the PDF, ${percent}%` }));
+    if ('error' in result) return setNote({ text: result.error, isError: true });
+    const name = `${file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim() || 'Handout'} (PDF)`;
+    editor?.chain().focus().insertContent({ type: 'paragraph', content: [{ type: 'text', text: name, marks: [{ type: 'link', attrs: { href: result.url } }] }] }).run();
+    setNote({ text: 'PDF added as a link. Learners open it from here. You can change its wording.' });
+  };
   files.current = (list) => {
     if (!list.length) return false;
     const picture = list.find((file) => file.type.startsWith('image/'));
+    const pdf = list.find((file) => file.type === 'application/pdf');
     if (picture) void addPicture(picture);
-    else setNote({ text: 'Only pictures can go in the text. Add videos in the video box above.', isError: true });
+    else if (pdf) void addPdf(pdf);
+    else setNote({ text: 'Only pictures and PDFs can go in the text. Add videos in the video box above.', isError: true });
     return true;
   };
 
@@ -206,6 +216,19 @@ export function RichEditor({ label, value, onChange, placeholder = 'Write here, 
               type="file"
               className="mu-visually-hidden"
               accept="image/jpeg,image/png,image/webp,image/gif"
+              onChange={(event) => {
+                files.current([...(event.target.files ?? [])]);
+                event.target.value = '';
+              }}
+            />
+          </label>
+          <label title="PDF handout">
+            <AppIcon name="pdf" size={20} />
+            <span className="mu-visually-hidden">Attach a PDF</span>
+            <input
+              type="file"
+              className="mu-visually-hidden"
+              accept="application/pdf"
               onChange={(event) => {
                 files.current([...(event.target.files ?? [])]);
                 event.target.value = '';

@@ -19,7 +19,8 @@ export function StripeWebinarPaymentReturnSync(): null {
 
   useEffect(() => {
     const pi = searchParams.get('payment_intent');
-    if (!pi) return;
+    // The page after a guest payment reads the order itself.
+    if (!pi || pathname.endsWith('/done')) return;
     if (ranForPi.current === pi) return;
     ranForPi.current = pi;
 

@@ -15,6 +15,13 @@ const MODELS: Record<string, { id: SpecimenId; title: string; heading: string; d
     description: 'Slice and turn a free 3D heart in your browser. Labelled chambers, great vessels and coronary arteries, with a note on what each one does.',
     lead: 'Slice through the chambers, turn the model, and find the great vessels and coronary arteries.',
   },
+  eye: {
+    id: 'eye',
+    title: 'Eye anatomy: free interactive 3D model',
+    heading: 'Eye anatomy in 3D',
+    description: 'Slice and turn a free 3D eye in your browser. Labelled cornea, iris, lens, retina, optic nerve and eye muscles, with a note on each.',
+    lead: 'Cut through the eye to see the lens, retina and optic nerve, then turn it to find the muscles that move it.',
+  },
   'inner-ear': {
     id: 'ear',
     title: 'Inner ear anatomy: free interactive 3D model',
@@ -73,7 +80,7 @@ export default async function ModelPage({ params }: ModelPageProps): Promise<Rea
           ...Object.entries(MODELS)
             .filter(([key]) => key !== model)
             .map(([key, other]) => ({ href: `/anatomy/${key}`, title: other.heading })),
-          model === 'inner-ear' ? { href: '/osce-practice', title: 'Practise a vertigo OSCE station' } : { href: '/courses', title: 'Free courses and case studies' },
+          model === 'inner-ear' ? { href: '/osce-practice', title: 'Practise a vertigo OSCE station' } : { href: '/courses', title: 'Courses and case studies' },
         ]}
       />
     </>

@@ -21,27 +21,27 @@ export const TOPICS: Topic[] = [
   {
     question: 'I cannot sign in',
     words: ['login', 'log in', 'logging in', 'sign in', 'signing in', 'password', 'forgot', 'forgotten', 'reset', 'locked out'],
-    answer: `Try [signing in](/sign-in) with the email you used to join. If you have forgotten your password, [reset it](/reset-password) and we will email you a link. Open the link in the same browser.\n\nStill stuck? Email ${email}.`,
+    answer: `Try [signing in](/sign-in) with the email you used to join. If you have forgotten your password, [reset it](/reset-password) and we will email you a link. It works once, for one hour.\n\nBought a ticket without an account? Use the “Choose a password” button in your ticket email first.\n\nStill stuck? Email ${email}.`,
   },
   {
     question: 'I did not get my confirmation email',
-    words: ['confirmation email', 'verify', 'verification', 'confirm my email', 'no email', 'did not get', "didn't get", 'not received', 'spam folder', 'activation'],
-    answer: `Look in your spam folder first, as university inboxes can be strict. If it is not there after a few minutes, go to [sign in](/sign-in) and we will offer to send it again. The link works for 24 hours.`,
+    words: ['confirmation email', 'verify', 'verification', 'code', 'six digit', 'confirm my email', 'no email', 'did not get', "didn't get", 'not received', 'spam folder', 'activation'],
+    answer: `We send a six-digit code when you sign up. Look in your spam folder first, as university inboxes can be strict. If it is not there after a few minutes, [sign in](/sign-in) and choose “Send a new code”. Each code works for one hour, and only the newest one works.`,
   },
   {
     question: 'How do I create an account?',
     words: ['account', 'create account', 'sign up', 'signup', 'register', 'registration', 'join meduni'],
-    answer: `[Create a free account](/sign-up) with your name, email and a password. Use your real name, because it goes on your certificates. An account opens every course and case study, and keeps your tickets and replays in one place.`,
+    answer: `[Create a free account](/sign-up) with your name, email and a password. Use your real name, because it goes on your certificates. An account opens every case study and free course, and keeps your tickets and replays in one place.\n\nIf you buy a ticket first, we make the account for you.`,
   },
   {
     question: 'How much do webinars cost?',
     words: ['price', 'prices', 'pricing', 'cost', 'costs', 'how much', 'fee', 'fees', 'subscription', 'cheap', 'expensive', 'discount'],
-    answer: `You pay per webinar, with no subscription. Each ticket covers the live session and the replay. Courses and case studies are free with an account. See [pricing](/pricing), or the price on each [webinar](/webinars).`,
+    answer: `You pay per webinar, with no subscription. Each ticket covers the live session and the replay. Case studies are free with an account, and each [course](/courses) shows whether it is free or what it costs. See [pricing](/pricing), or the price on each [webinar](/webinars).`,
   },
   {
     question: 'How do I pay?',
     words: ['pay', 'payment', 'card', 'stripe', 'receipt', 'invoice', 'charged', 'declined', 'checkout'],
-    answer: `Open the webinar and choose its buy button. You pay by card through Stripe, so we never see your full card number. Please do not type card details here.\n\nIf you were charged and cannot see your ticket, email ${email}.`,
+    answer: `Open the webinar and choose “Get a ticket”, or open a paid course and choose “Buy this course”. You do not need an account first. Give your name, email and card, and we make a free account for you. Then choose a password from the email we send. You pay by card through Stripe, so we never see your full card number. Please do not type card details here. We email your ticket and invoice, and you can download the invoice from [your tickets](/dashboard/tickets).\n\nIf you were charged and cannot see your ticket, email ${email}.`,
   },
   {
     question: 'How do I join a live session?',
@@ -61,22 +61,27 @@ export const TOPICS: Topic[] = [
   {
     question: 'Do I get a certificate?',
     words: ['certificate', 'certificates', 'cpd', 'cpd points', 'accredited', 'accreditation', 'proof of attendance'],
-    answer: `Yes, for each module you finish. You can download it as a PDF or share a link from [Certificates](/dashboard/certificates). CPD applies only where we say a session is eligible, so check with your medical school or employer whether they accept it.`,
+    answer: `Yes, for each course that ends with a final quiz. Finish every module, then pass the final quiz, and it is ready straight away. You can download it as a PDF or share a link from [Certificates](/dashboard/certificates). CPD applies only where we say a session is eligible, so check with your medical school or employer whether they accept it.`,
   },
   {
     question: 'Why is my lesson locked?',
     words: ['locked', 'lock', 'unlock', 'next lesson', 'cannot open', "can't open", 'padlock'],
-    answer: `Finish the lesson before it and the next one opens. If the one before is a quiz, you need to pass it, and you can take it as many times as you like. Open [your learning](/dashboard/learning) to see where you are up to.`,
+    answer: `If the course has a price, buy it first. Otherwise, finish the lesson before it and the next one opens. If the one before is a quiz, you need to pass it, and you can take it as many times as you like. Open [your learning](/dashboard/learning) to see where you are up to.`,
+  },
+  {
+    question: 'Why is my quiz locked for 24 hours?',
+    words: ['quiz locked', 'quiz lock', 'locked quiz', '24 hours', 'quiz blocked', 'blocked', 'left the tab', 'leave the tab', 'left the quiz', 'quiz warning', 'screenshot'],
+    answer: `Quizzes ask you to stay on the page. The first time you go to another tab or app you get a warning. The second time, that quiz locks for 24 hours. Your other quizzes and lessons stay open.\n\nIf it was a mistake, such as a phone call, email ${email} and the team can open it sooner.`,
   },
   {
     question: 'Are the courses free?',
     words: ['free', 'free course', 'free courses', 'is it free', 'courses free'],
-    answer: `Yes. Every [course and case study](/courses) is free with an account. The [OSCE station](/osce-practice), [3D anatomy](/anatomy) and [guides](/guides) are open to everyone. You only pay for live webinars.`,
+    answer: `Some are. Each [course](/courses) shows its price or says that it is free, and every case study is free with an account. You pay for a course once, with no subscription. The [OSCE station](/osce-practice), [3D anatomy](/anatomy) and [guides](/guides) are open to everyone.`,
   },
   {
     question: 'How does MedUni work?',
     words: ['how does meduni work', 'how does it work', 'how it works', 'what is meduni', 'what do you do', 'what do you offer', 'who are you', 'about meduni', 'get started', 'getting started'],
-    answer: `MedUni teaches clinical medicine to medical students. You can:\n\n- join small-group [live webinars](/webinars), or watch the replay\n- work through free [courses and case studies](/courses)\n- practise an [OSCE station](/osce-practice) against the clock\n- explore the heart, inner ear and lungs in [3D](/anatomy)\n\nIt starts with a [free account](/sign-up).`,
+    answer: `MedUni teaches clinical medicine to medical students. You can:\n\n- join small-group [live webinars](/webinars), or watch the replay\n- work through [courses and case studies](/courses)\n- practise an [OSCE station](/osce-practice) against the clock\n- explore the heart, eye, inner ear and lungs in [3D](/anatomy)\n\nIt starts with a [free account](/sign-up).`,
   },
   {
     question: 'Do you offer group bookings?',
@@ -114,12 +119,13 @@ export interface Place {
 export const PUBLIC_PLACES: Place[] = [
   { href: '/', title: 'Home', about: 'start page' },
   { href: '/webinars', title: 'Webinars', about: 'every live session and replay' },
-  { href: '/courses', title: 'Courses and case studies', about: 'free courses and patient cases' },
+  { href: '/courses', title: 'Courses and case studies', about: 'courses and free patient cases' },
   { href: '/guides', title: 'Study guides', about: 'OSCE technique and clinical skills' },
   { href: '/osce-practice', title: 'OSCE station: dizziness and vertigo', about: 'eight minutes, with a ten-point mark sheet' },
   { href: '/anatomy', title: '3D anatomy', about: 'models you can slice and turn' },
   { href: '/anatomy/heart', title: 'Heart anatomy in 3D', about: 'chambers, great vessels, coronary arteries, cardiac' },
   { href: '/anatomy/inner-ear', title: 'Inner ear anatomy in 3D', about: 'semicircular canals, cochlea, vertigo, vestibular' },
+  { href: '/anatomy/eye', title: 'Eye anatomy in 3D', about: 'cornea, iris, pupil, lens, retina, macula, optic nerve, eye muscles, vision, ophthalmology' },
   { href: '/anatomy/lungs', title: 'Lung and airway anatomy in 3D', about: 'trachea, bronchi, lobes, respiratory, breathing' },
   { href: '/exam-success', title: 'Exam success', about: 'where students lose marks, revision' },
   { href: '/how-we-teach', title: 'How we teach', about: 'one topic from anatomy to OSCE, using vertigo' },

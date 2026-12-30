@@ -5,19 +5,21 @@ import { siteConfig } from '@/config/site';
 import { generateMetadata as genMetadata } from '@/lib/seo/metadata';
 import { organisation, website } from '@/lib/seo/schema';
 import { getUser } from '@/lib/auth/getUser';
-import { getCatalogue } from '@/lib/data/catalogue';
+import { costLine, getCatalogue } from '@/lib/data/catalogue';
 import { getWebinars } from '@/lib/data/webinars';
 import { getPricingConfig } from '@/lib/data/settings';
+import { AnatomySection } from '@/components/marketing/anatomy-section';
 import { CaseSection } from '@/components/marketing/case-section';
+import { CourseCards } from '@/components/marketing/course-cards';
 import { accessFaqs } from '@/components/marketing/faq-items';
 import { FaqList } from '@/components/marketing/faq-section';
 import { type Feature, FeatureList } from '@/components/marketing/feature-list';
 import { HeroSection } from '@/components/marketing/hero-section';
-import { CaseRows, CourseRows } from '@/components/marketing/learning-rows';
+import { CaseRows } from '@/components/marketing/learning-rows';
 import { LinkButton } from '@/components/marketing/link-button';
+import { NextWebinars } from '@/components/marketing/next-webinars';
 import { PricingSection } from '@/components/marketing/pricing-section';
 import { isOpen } from '@/components/marketing/webinar-format';
-import { WebinarRows } from '@/components/marketing/webinar-rows';
 
 export const metadata: Metadata = {
   ...genMetadata({ title: 'Live clinical webinars for medical students', description: siteConfig.description, url: '/' }),
@@ -32,12 +34,6 @@ const INCLUDED: Feature[] = [
   { icon: 'certificate', title: 'A certificate', text: 'Proof of attendance for your portfolio, with CPD where eligible.' },
 ];
 
-const PLATES = [
-  { src: 'heart', name: 'Heart', text: 'Chambers, great vessels and coronary arteries' },
-  { src: 'inner-ear', name: 'Inner ear', text: 'The canals, the vestibule and the cochlea' },
-  { src: 'lungs', name: 'Lungs', text: 'Lobes, fissures and the bronchial tree' },
-];
-
 export default async function HomePage(): Promise<React.ReactElement> {
   const [webinars, pricing, { courses, cases }, user] = await Promise.all([getWebinars(), getPricingConfig(), getCatalogue(), getUser()]);
   const open = webinars.filter((webinar) => isOpen(webinar)).slice(0, 4);
@@ -48,13 +44,13 @@ export default async function HomePage(): Promise<React.ReactElement> {
       <JsonLd data={[organisation(), website()]} />
       <HeroSection />
 
-      <section className="mu-section mu-split" id="webinars">
-        <div>
+      <section className="mu-section" id="webinars">
+        <div className="mu-section-head">
           <h2>{open.length > 0 || recorded.length === 0 ? 'Upcoming webinars' : 'Watch a session now'}</h2>
           <LinkButton href="/webinars" label="See all webinars" variant="secondary" size="md" />
         </div>
         {open.length > 0 || recorded.length > 0 ? (
-          <WebinarRows webinars={open.length > 0 ? open : recorded} />
+          <NextWebinars webinars={open.length > 0 ? open : recorded} />
         ) : (
           <div className="mu-empty">
             <p>The next dates are being scheduled. Leave us a message and we will email you when booking opens.</p>
@@ -64,13 +60,15 @@ export default async function HomePage(): Promise<React.ReactElement> {
       </section>
 
       {courses.length ? (
-        <section className="mu-section mu-split" id="courses">
-          <div>
-            <h2>Courses to take at your own pace</h2>
-            <p>Lessons, quizzes and a certificate for each module. Free with an account.</p>
+        <section className="mu-section" id="courses">
+          <div className="mu-section-head">
+            <div>
+              <h2>Courses to take at your own pace</h2>
+              <p>{courses.some((course) => course.hasCertificate) ? 'Lessons, quizzes and a certificate at the end.' : 'Short lessons and quizzes.'} {costLine(courses)}</p>
+            </div>
             <LinkButton href="/courses" label="See all courses" variant="secondary" size="md" />
           </div>
-          <CourseRows courses={courses.slice(0, 3)} />
+          <CourseCards courses={courses.slice(0, 3)} />
         </section>
       ) : null}
 
@@ -92,23 +90,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
         <FeatureList items={INCLUDED} />
       </section>
 
-      <section className="mu-section mu-plates">
-        <div>
-          <h2>Know the structure first</h2>
-          <p>Slice, turn and label three anatomical models. They are free to use, with no account needed.</p>
-          <LinkButton href="/anatomy" label="Open the models" variant="secondary" />
-        </div>
-        <ul>
-          {PLATES.map((plate) => (
-            <li key={plate.src}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`/images/plates/${plate.src}.svg`} alt="" loading="lazy" />
-              <h3>{plate.name}</h3>
-              <p>{plate.text}</p>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <AnatomySection />
 
       <PricingSection displayText={pricing.display_text} description={pricing.description} />
 

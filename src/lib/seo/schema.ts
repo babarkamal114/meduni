@@ -71,7 +71,7 @@ export function webinarEvent(webinar: Webinar): object | null {
 }
 
 export const describeCourse = (course: CatalogueCourse): string =>
-  clip(`${course.description ? `${course.description.replace(/\.?$/, '.')} ` : ''}A free online course for medical students covering ${course.modules.map((module) => module.title).join(', ')}.`);
+  clip(`${course.description ? `${course.description.replace(/\.?$/, '.')} ` : ''}${course.pence ? 'An' : 'A free'} online course for medical students covering ${course.modules.map((module) => module.title).join(', ')}.`);
 
 function courseFacts(course: CatalogueCourse): object {
   return {
@@ -80,7 +80,8 @@ function courseFacts(course: CatalogueCourse): object {
     description: describeCourse(course),
     url: at(`/courses/${course.slug}`),
     provider: { '@type': 'Organization', name: siteConfig.name, sameAs: siteConfig.url },
-    isAccessibleForFree: true,
+    isAccessibleForFree: !course.pence,
+    offers: { '@type': 'Offer', price: (course.pence / 100).toFixed(2), priceCurrency: 'GBP', category: course.pence ? 'Paid' : 'Free', url: at(`/courses/${course.slug}`) },
     inLanguage: 'en-GB',
     syllabusSections: course.modules.map((module) => ({ '@type': 'Syllabus', name: module.title, ...(module.description && { description: module.description }) })),
   };

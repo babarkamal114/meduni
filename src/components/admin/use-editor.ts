@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { useToast } from '@astryxdesign/core/Toast';
 import type { AdminActionResult } from '@/types/actions';
@@ -20,8 +20,27 @@ export interface Editor<T> {
   isNew: boolean;
   error: string | null;
   status: (field: string) => { type: 'error'; message: string } | undefined;
-  submit: () => Promise<boolean>;
+  /** Saves. After a first save it opens the new item, or `then` when given. */
+  submit: (then?: (id: string) => string) => Promise<boolean>;
 }
+
+/** The form open on this page, so buttons outside it, such as Publish, never act on an old copy. */
+let open: { dirty: boolean; submit: () => Promise<boolean> } | null = null;
+const listeners = new Set<() => void>();
+const setOpen = (next: typeof open): void => {
+  open = next;
+  listeners.forEach((listener) => listener());
+};
+const subscribe = (listener: () => void): (() => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+/** True while the form on this page has changes that are not saved. */
+export const useUnsaved = (): boolean => useSyncExternalStore(subscribe, () => open?.dirty ?? false, () => false);
+
+/** Saves the form on this page if it has changes. False means it could not, so stop there. */
+export const saveOpenForm = async (): Promise<boolean> => !open?.dirty || open.submit();
 
 const LEAVE = 'You have changes that are not saved. Leave without saving?';
 
@@ -52,7 +71,7 @@ export function useEditor<T extends object>({ initial, save, createdHref }: Edit
     setFields((now) => Object.fromEntries(Object.entries(now).filter(([key]) => !(key in change))));
   }, []);
 
-  const submit = async (): Promise<boolean> => {
+  const submit = async (then?: (id: string) => string): Promise<boolean> => {
     if (saving) return false;
     setSaving(true);
     setError(null);
@@ -69,7 +88,7 @@ export function useEditor<T extends object>({ initial, save, createdHref }: Edit
       setBase(sent);
       dirtyRef.current = false;
       toast({ body: result.notice ?? 'Saved', isAutoHide: !result.notice });
-      if (createdHref && result.id) router.replace(createdHref(result.id));
+      if (createdHref && result.id) router.replace((then ?? createdHref)(result.id));
       else router.refresh();
       return true;
     } catch {
@@ -82,6 +101,10 @@ export function useEditor<T extends object>({ initial, save, createdHref }: Edit
 
   const submitRef = useRef(submit);
   submitRef.current = submit;
+  useEffect(() => {
+    setOpen({ dirty, submit: () => submitRef.current() });
+    return () => setOpen(null);
+  }, [dirty]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (event.key.toLowerCase() !== 's' || !(event.metaKey || event.ctrlKey)) return;

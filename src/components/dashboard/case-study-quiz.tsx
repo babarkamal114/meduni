@@ -1,10 +1,11 @@
-import type { PublicQuestion } from '@/lib/data/learner';
+import type { QuizGuard } from '@/lib/data/quiz-guard';
 import { Quiz } from './quiz';
 
 interface CaseStudyQuizProps {
   caseStudyId: string;
   title: string;
-  questions: PublicQuestion[];
+  total: number;
+  guard: QuizGuard;
   passThresholdPercent: number;
   quizPassed: boolean;
   onBackToOutcome?: () => void;
@@ -13,7 +14,8 @@ interface CaseStudyQuizProps {
 export function CaseStudyQuiz({
   caseStudyId,
   title,
-  questions,
+  total,
+  guard,
   passThresholdPercent,
   quizPassed,
   onBackToOutcome,
@@ -23,7 +25,8 @@ export function CaseStudyQuiz({
       kind="case"
       id={caseStudyId}
       title={title}
-      questions={questions}
+      total={total}
+      guard={guard}
       passPercent={passThresholdPercent}
       alreadyPassed={quizPassed}
       nextHref="/dashboard/learning?show=cases"

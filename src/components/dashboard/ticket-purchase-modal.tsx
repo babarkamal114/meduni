@@ -15,21 +15,25 @@ import { loadStripe } from '@stripe/stripe-js/pure';
 import Link from 'next/link';
 import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import {
-  createWebinarPaymentIntentAction,
+  startMemberPayment,
   grantAccessAfterPayment,
 } from '@/app/dashboard/webinars/actions';
 import { formatLength, formatPrice } from '@/components/marketing/webinar-format';
+import type { ProductKind } from '@/lib/orders/paths';
 import { purchaseWebinarTicket } from '@/app/dashboard/webinars/actions';
 
 export type WebinarType = 'live' | 'upcoming' | 'recorded';
 
 export interface TicketPurchaseModalData {
   title: string;
-  expert: string;
-  date: string;
-  duration: string;
+  /** The next three are left out for a course. */
+  expert?: string;
+  date?: string;
+  duration?: string;
   price: string;
-  type: WebinarType;
+  /** What a course holds. */
+  facts?: string[];
+  type: WebinarType | 'course';
 }
 
 export type PurchaseResult =
@@ -39,6 +43,7 @@ export type PurchaseResult =
 export type PurchaseFn = (slug: string) => Promise<PurchaseResult>;
 
 interface TicketPurchaseModalProps {
+  kind?: ProductKind;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   data: TicketPurchaseModalData | null;
@@ -164,6 +169,7 @@ function PaymentForm({
 }
 
 export function TicketPurchaseModal({
+  kind = 'webinar',
   open,
   onOpenChange,
   data,
@@ -200,7 +206,7 @@ export function TicketPurchaseModal({
     }
     setState('loading');
     setIntentError(null);
-    createWebinarPaymentIntentAction(webinarSlug).then((result) => {
+    startMemberPayment(kind, webinarSlug).then((result) => {
       if ('error' in result) {
         console.error('[tickets] Payment could not start:', result.error);
         setIntentError(result.error);
@@ -210,7 +216,7 @@ export function TicketPurchaseModal({
         setState('ready');
       }
     });
-  }, [open, webinarSlug]);
+  }, [open, kind, webinarSlug]);
 
   const handlePaymentSuccess = useCallback(
     (slug: string) => {
@@ -265,6 +271,7 @@ export function TicketPurchaseModal({
   );
   const showPaymentForm = Boolean(clientSecret && webinarSlug);
   const showFallbackButton = Boolean(webinarSlug && !stripeConfigured);
+  const isShut = kind === 'course' && !stripeConfigured;
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -277,18 +284,19 @@ export function TicketPurchaseModal({
         {data && (
           <>
             <div className="space-y-4 mb-6">
-              <div className="flex items-center gap-3">
-                <User className="h-4 w-4 text-[#48605f] shrink-0" strokeWidth={1.5} />
-                <span className="text-sm text-[#48605f]">{data.expert}</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <Calendar className="h-4 w-4 text-[#48605f] shrink-0" strokeWidth={1.5} />
-                <span className="text-sm text-[#48605f]">{data.date}</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <Clock className="h-4 w-4 text-[#48605f] shrink-0" strokeWidth={1.5} />
-                <span className="text-sm text-[#48605f]">{formatLength(data.duration)}</span>
-              </div>
+              {[
+                { Icon: User, text: data.expert },
+                { Icon: Calendar, text: data.date },
+                { Icon: Clock, text: data.duration && formatLength(data.duration) },
+                ...(data.facts ?? []).map((text) => ({ Icon: Check, text })),
+              ].map(({ Icon, text }) =>
+                text ? (
+                  <div key={text} className="flex items-center gap-3">
+                    <Icon className="h-4 w-4 text-[#48605f] shrink-0" strokeWidth={1.5} />
+                    <span className="text-sm text-[#48605f]">{text}</span>
+                  </div>
+                ) : null
+              )}
             </div>
             <div className="border-y border-[#b9cbc9] py-4 mb-6">
               <div className="flex items-center justify-between">
@@ -353,9 +361,9 @@ export function TicketPurchaseModal({
                 </svg>
                 <p className="text-sm text-[#48605f]">Preparing payment form…</p>
               </div>
-            ) : useStripeFlow && intentError ? (
+            ) : isShut || (useStripeFlow && intentError) ? (
               <p className="rounded-sm border border-[#b9cbc9] bg-[#eef4f3] p-4 text-sm">
-                Card payments are not available right now. Nothing has been charged. Please try again later.
+                {intentError?.startsWith('You already') ? intentError : 'Card payments are not available right now. Nothing has been charged. Please try again later.'}
               </p>
             ) : showFallbackButton || !useStripeFlow ? (
               <Button

@@ -1,6 +1,8 @@
 import OpenAI from 'openai';
+import { priceLabel } from '@/lib/orders/paths';
 import { siteConfig } from '@/config/site';
 import { formatLength, formatPrice } from '@/components/marketing/webinar-format';
+import { isFinalNext } from '@/lib/utils/final-quiz';
 import { ukTime, type Knowledge, type OpenPage } from './knowledge';
 import { redact } from './safety';
 import { MEMBER_PLACES, PUBLIC_PLACES, TOPICS } from './topics';
@@ -12,7 +14,7 @@ const model = (): string => process.env.OPENAI_MODEL?.trim() || 'gpt-6-luna';
 /** A placeholder in the settings must not switch AI on. */
 export const hasAi = (): boolean => /^sk-.{20,}/.test(process.env.OPENAI_API_KEY?.trim() ?? '');
 
-const RULES = `You are the assistant on the website of ${siteConfig.name}, which teaches clinical medicine to medical students through live webinars, free courses and case studies.
+const RULES = `You are the assistant on the website of ${siteConfig.name}, which teaches clinical medicine to medical students through live webinars, courses and case studies.
 
 How to write:
 - Plain British English. Short sentences. Lead with the answer.
@@ -63,8 +65,8 @@ ${list(
       .map(({ webinar, link }) => `- ${link.title} (${link.href}). ${webinar.expert}. ${formatPrice(webinar.price)}.`)
   )}
 
-Free courses:
-${list(courses.slice(0, 20).map(({ course, link }) => `- ${link.title} (${link.href}). ${course.description} Modules: ${course.modules.map((item) => item.title).join('; ')}.`))}
+Courses:
+${list(courses.slice(0, 20).map(({ course, link }) => `- ${link.title} (${link.href}). ${priceLabel(course.pence)}. ${course.description} Modules: ${course.modules.map((item) => item.title).join('; ')}.`))}
 
 Case studies:
 ${list(cases.slice(0, 20).map(({ item, link }) => `- ${link.title} (${link.href}). ${item.description}`))}
@@ -90,6 +92,7 @@ function aboutThem({ learner }: Knowledge, page: OpenPage): string {
     now,
     'They are signed in as a member.',
     `Lessons finished: ${learner.lessonsDone} of ${learner.lessonsTotal}. Certificates: ${learner.certificates}.`,
+    ...learner.courses.filter(isFinalNext).map((course) => `They have finished every module of "${course.title}" and still have its final quiz to take.`),
     learner.next ? `Next lesson: "${learner.next.lesson.title}" in "${learner.next.module.title}".` : '',
     `Their tickets: ${tickets.map((webinar) => `${webinar.title}${webinar.scheduledAt && webinar.status !== 'recorded' ? ` on ${ukTime(webinar.scheduledAt)}` : ' (replay)'}`).join('; ') || 'none'}.`,
     page.about,

@@ -6,7 +6,7 @@ import { TicketPurchaseModal } from '@/components/dashboard/ticket-purchase-moda
 import type { TicketPurchaseModalData } from '@/components/dashboard/ticket-purchase-modal';
 import { Button } from '@astryxdesign/core/Button';
 import { LinkButton } from '@/components/marketing/link-button';
-import { formatLength, formatPrice, isOpen } from '@/components/marketing/webinar-format';
+import { canBuy, formatLength, formatPrice, isOpen } from '@/components/marketing/webinar-format';
 import type { Webinar } from '@/lib/data/webinars';
 import { getJoinWebinarUrl } from '@/app/dashboard/webinars/actions';
 
@@ -61,8 +61,8 @@ export function WebinarDetailContent({
 
   const isLiveOrUpcoming = webinar.status === 'live' || webinar.status === 'upcoming';
   const showAuthCTAs = !isLoggedIn;
-  const showBuyTicket = isLoggedIn && isLiveOrUpcoming && !hasAccess;
-  const showBuyReplay = isLoggedIn && webinar.status === 'recorded' && !hasAccess;
+  const showBuyTicket = isLoggedIn && isLiveOrUpcoming && !hasAccess && canBuy(webinar);
+  const showBuyReplay = isLoggedIn && webinar.status === 'recorded' && !hasAccess && canBuy(webinar);
   const showJoinWebinar = isLiveOrUpcoming && hasAccess;
   const showWatchReplay = webinar.status === 'recorded' && hasAccess && webinar.hasReplay;
   const showViewInDashboard = hasAccess;
@@ -124,9 +124,16 @@ export function WebinarDetailContent({
               ) : null}
             </dl>
             <div className="mu-ticket-actions">
-              {showAuthCTAs ? (
+              {showAuthCTAs && canBuy(webinar) ? (
                 <>
-                  <LinkButton href={signInUrl} label="Sign in to get a ticket" />
+                  <LinkButton href={`/webinars/${webinar.slug}/ticket`} label={webinar.status === 'recorded' ? 'Buy the replay' : 'Get a ticket'} />
+                  <p className="mu-ticket-note">
+                    You do not need an account first. Have one? <Link href={signInUrl}>Sign in</Link>
+                  </p>
+                </>
+              ) : showAuthCTAs ? (
+                <>
+                  <LinkButton href={signInUrl} label="Sign in" />
                   <LinkButton href={signUpUrl} label="Create a free account" variant="secondary" />
                 </>
               ) : null}

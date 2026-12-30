@@ -45,13 +45,13 @@ const SECTIONS: LegalSection[] = [
               </tr>
               <tr>
                 <th scope="row">meduni_verify_email</th>
-                <td>Remembers your address while you confirm it, so that we can send the link again.</td>
+                <td>Remembers your address while you confirm it, so that we can check your code or send a new one.</td>
                 <td>1 hour</td>
               </tr>
               <tr>
-                <th scope="row">meduni_purchased_webinars</th>
-                <td>Remembers a purchase if it cannot be linked to an account.</td>
-                <td>1 year</td>
+                <th scope="row">meduni_order</th>
+                <td>Remembers a ticket you buy without signing in, so that only you can see the page that follows.</td>
+                <td>1 day</td>
               </tr>
               <tr>
                 <th scope="row">Payment check (browser storage)</th>
@@ -118,7 +118,7 @@ export default function CookiesPage(): React.ReactElement {
   return (
     <LegalPage
       title="Cookies"
-      updated="26 December 2026"
+      updated="30 December 2026"
       short={['If you only look around, we store nothing in your browser.', 'Members get a cookie that keeps them signed in.', 'We use no advertising, tracking or analytics cookies.', 'Payment and video companies load only when you use them.']}
       sections={SECTIONS}
     />

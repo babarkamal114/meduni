@@ -23,6 +23,9 @@ const SAME: Record<string, string[]> = {
   breathlessness: ['breathless', 'airway', 'lung', 'breathing'],
   asthma: ['airway', 'breathing', 'lung', 'breathless'],
   ear: ['inner'],
+  vision: ['eye'],
+  ophthalmology: ['eye'],
+  sight: ['eye'],
   stomach: ['abdominal'],
   abdomen: ['abdominal'],
   stroke: ['vertigo'],
@@ -109,7 +112,7 @@ export function plainAnswer(question: string, knowledge: Knowledge): ChatEvent[]
   }
   if (/\b(what|which|list|show|all|your)\b.*\bcourses?\b|^\W*courses?\b/.test(said) && !/free|cost/.test(said)) {
     const courses = knowledge.courses.slice(0, 4).map((item) => ({ ...item.link, href: item.link.href.startsWith('/dashboard') ? coursePath(item.course.slug) : item.link.href }));
-    if (courses.length) return [{ type: 'text', text: 'These courses are free with an account:' }, { type: 'links', links: courses }];
+    if (courses.length) return [{ type: 'text', text: 'These are our courses:' }, { type: 'links', links: courses }];
   }
 
   const found = search(question, knowledge);

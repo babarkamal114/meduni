@@ -7,26 +7,32 @@ import { JsonLd } from '@/components/seo/json-ld';
 import { courseList } from '@/lib/seo/schema';
 import { PageIntro } from '@/components/marketing/page-intro';
 import { getUser } from '@/lib/auth/getUser';
-import { coursePath, entryHref, getCatalogue } from '@/lib/data/catalogue';
+import { enrolmentsOf } from '@/lib/data/enrolments';
+import { priceLabel } from '@/lib/orders/paths';
+import { costLine, coursePath, entryHref, getCatalogue } from '@/lib/data/catalogue';
 import { generateMetadata as genMetadata } from '@/lib/seo/metadata';
 
-export const metadata: Metadata = genMetadata({
-  title: 'Free clinical courses and case studies for medical students',
-  description: 'Learn clinical medicine at your own pace: free courses with quizzes and certificates, and patient cases where you choose what to do next.',
-  type: 'website',
-  url: '/courses',
-});
+export async function generateMetadata(): Promise<Metadata> {
+  const allFree = !(await getCatalogue()).courses.some((course) => course.pence);
+  return genMetadata({
+    title: `${allFree ? 'Free clinical courses' : 'Clinical courses'} and case studies for medical students`,
+    description: `Learn clinical medicine at your own pace: ${allFree ? 'free courses' : 'courses'} with quizzes and certificates, and ${allFree ? '' : 'free '}patient cases where you choose what to do next.`,
+    type: 'website',
+    url: '/courses',
+  });
+}
 
 export default async function CoursesPage(): Promise<React.ReactElement> {
   const [{ courses, cases }, user] = await Promise.all([getCatalogue(), getUser()]);
   const isSignedIn = Boolean(user);
+  const owned = new Set(user ? (await enrolmentsOf(user.id)).map((entry) => entry.course_id) : []);
 
   return (
     <>
       {courses.length ? <JsonLd data={courseList(courses)} /> : null}
       <PageIntro
         title="Courses and case studies"
-        lead={`Learn at your own pace, one lesson at a time, and earn a certificate for each module.${isSignedIn ? '' : ' You need an account to open them, and it is free.'}`}
+        lead={`Learn at your own pace, one lesson at a time${courses.some((course) => course.hasCertificate) ? ', and earn a certificate at the end' : ''}.${courses.length ? ` ${costLine(courses)}` : ''}`}
         plate="lungs"
       >
         {isSignedIn ? (
@@ -66,7 +72,12 @@ export default async function CoursesPage(): Promise<React.ReactElement> {
                       <dd>{course.quizzes}</dd>
                     </div>
                   </dl>
-                  <LinkButton href={entryHref(coursePath(course.slug), isSignedIn)} label={isSignedIn ? 'Open this course' : 'Sign up to start'} />
+                  <p className="mu-course-price">{priceLabel(course.pence)}</p>
+                  {course.pence && !owned.has(course.id) ? (
+                    <LinkButton href={`/courses/${course.slug}`} label="See the course" name={`See the course: ${course.title}`} />
+                  ) : (
+                    <LinkButton href={entryHref(coursePath(course.slug), isSignedIn)} label={isSignedIn ? 'Open this course' : 'Sign up to start'} />
+                  )}
                 </div>
                 <Syllabus course={course} />
               </article>

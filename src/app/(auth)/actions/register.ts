@@ -1,14 +1,11 @@
 'use server';
 
-import { siteConfig } from '@/config/site';
 import { createServerClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { signUpSchema, formatZodFieldErrors } from '@/lib/validations/auth';
 import { redirect } from 'next/navigation';
-import { randomBytes } from 'crypto';
-import { sendEmail } from '@/lib/email/resend';
-import { getWelcomeEmailHtml } from '@/lib/email/templates/welcome-email';
-import { getVerificationEmailHtml } from '@/lib/email/templates/verification-email';
+import { issueCode } from '@/lib/auth/email-code';
+import { sendCode } from '@/lib/email/workflows';
 import { safeRedirectPath } from '@/lib/auth/safe-redirect';
 import { setPendingEmail } from '@/lib/auth/pending-email';
 import { isEmailBlocked } from '@/lib/auth/blocked-emails';
@@ -48,6 +45,8 @@ export async function registerAction(
 
   const redirectTo = safeRedirectPath(formData.get('redirect'));
 
+  const next = `/verify-email${redirectTo ? `?redirect=${encodeURIComponent(redirectTo)}` : ''}`;
+
   const { email, password, full_name } = validation.data;
 
   // Sign up with Supabase
@@ -65,7 +64,7 @@ export async function registerAction(
   if (error) {
     return {
       success: false,
-      error: error.message || 'Failed to create account. Please try again.',
+      error: /already (been )?registered/i.test(error.message) ? 'There is already an account with this email. Sign in instead. If you bought a ticket and never chose a password, use “Forgotten your password?” on the sign-in page.' : error.message || 'Failed to create account. Please try again.',
     };
   }
 
@@ -73,54 +72,26 @@ export async function registerAction(
   // account. Look the same from outside, but do not email that person again.
   if (data.user && data.user.identities?.length === 0) {
     await setPendingEmail(email);
-    redirect('/verify-email');
+    redirect(next);
   }
 
   if (data.user) {
     try {
-      const appUrl = siteConfig.url;
-      const token = randomBytes(32).toString('hex');
-      const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-
       const admin = createAdminClient();
       // New accounts start with news emails switched on in the database, so record what they chose.
       const { error: newsError } = await (admin as any)
         .from('email_preferences')
         .upsert({ user_id: data.user.id, marketing_emails: formData.get('news') === 'on', updated_at: new Date().toISOString() });
       if (newsError) console.error('[register] Could not save the news choice:', newsError.message);
-      await (admin as any).from('email_verification_tokens').insert({
-        user_id: data.user.id,
-        token,
-        expires_at: expiresAt,
-      });
-
-      const verifyUrl = `${appUrl}/api/verify-email?token=${token}${redirectTo ? `&redirect=${encodeURIComponent(redirectTo)}` : ''}`;
-
-      const from = process.env.RESEND_FROM || 'onboarding@resend.dev';
-      const welcomeResult = await sendEmail({
-        to: email,
-        subject: 'Welcome to MedUni',
-        html: getWelcomeEmailHtml({ fullName: full_name }),
-        from,
-      });
-      const verifyResult = await sendEmail({
-        to: email,
-        subject: 'Verify your email – MedUni',
-        html: getVerificationEmailHtml({ verifyUrl, fullName: full_name ?? null }),
-        from,
-      });
-      if (!welcomeResult.success || !verifyResult.success) {
-        console.error('[register] Signup emails failed:', {
-          welcome: welcomeResult.error?.message,
-          verify: verifyResult.error?.message,
-        });
-      }
+      const issued = await issueCode(data.user.id);
+      if ('code' in issued) await sendCode({ id: data.user.id, email, name: full_name ?? null }, issued.code);
+      else console.error('[register] No code was made:', issued.error);
     } catch (err) {
       console.error('[register] Post-signup processing failed (user was still created):', err);
     }
 
     await setPendingEmail(email);
-    redirect('/verify-email');
+    redirect(next);
   }
 
   return { success: true };

@@ -6,7 +6,7 @@ import { LessonList } from '@/components/admin/lesson-list';
 import { ModuleForm } from '@/components/admin/module-form';
 import { PublishPanel } from '@/components/admin/publish-panel';
 import { PageHead } from '@/components/dashboard/page-head';
-import { moduleWarning } from '@/lib/admin/warnings';
+import { draftLessons, moduleWarning } from '@/lib/admin/warnings';
 import { countEmailRecipients, getAdminCourse, getAdminModule, getAnnouncedAt } from '@/lib/data/admin';
 
 export const metadata: Metadata = { title: 'Edit module' };
@@ -18,20 +18,22 @@ export default async function EditModulePage({ params }: { params: Promise<{ id:
   const { title, isDraft, lessons } = item;
   const viewHref = `/dashboard/learning/module/${item.slug}`;
   const [announcedAt, emailCount, course] = await Promise.all([getAnnouncedAt(id, viewHref), countEmailRecipients(), item.courseId ? getAdminCourse(item.courseId) : null]);
-  const back = course ? { href: `/admin/courses/${course.id}`, label: course.title } : { href: '/admin/courses', label: 'Courses' };
-  const allDrafts = lessons.length > 0 && lessons.every((lesson) => lesson.isDraft);
+  const back = course ? { href: `/admin/courses/${course.id}#${id}`, label: course.title } : { href: '/admin/courses', label: 'Courses' };
+  const issues = lessons.filter((lesson) => lesson.issues.length).map((lesson) => ({ text: `${lesson.title}: ${lesson.issues[0].toLowerCase()}`, href: `/admin/learning/modules/${id}/lessons/${lesson.id}/edit` }));
   return (
     <div className="app-page">
-      <PageHead title={title} back={back}>
-        <ItemMenu kind="module" id={id} title={title} isDraft={isDraft} viewHref={viewHref} consequence={moduleWarning(item)} afterDelete={back.href} />
+      <PageHead title={title} text={course ? 'Module details. Its lessons are in the course.' : undefined} back={back}>
+        <ItemMenu kind="module" id={id} title={title} isDraft={isDraft} viewHref={viewHref} consequence={moduleWarning(item)} afterDelete={back.href} draftsInside={draftLessons(item)} />
       </PageHead>
       <div className="adm-editor">
         <div>
+          {course ? null : (
           <section className="adm-lesson-block">
             <h2>Lessons</h2>
             {lessons.length ? <LessonList module={item} /> : <p className="app-quiet">No lessons yet. Add the first one, then finish with a quiz.</p>}
             <AddLesson moduleId={id} title={title} />
           </section>
+          )}
           <ModuleForm module={item} />
         </div>
         <aside>
@@ -41,19 +43,17 @@ export default async function EditModulePage({ params }: { params: Promise<{ id:
             title={title}
             isDraft={isDraft}
             viewHref={viewHref}
-            issues={allDrafts ? [...item.issues, 'Every lesson is still a draft'] : item.issues}
+            issues={lessons.length ? issues : item.issues}
             announcedAt={announcedAt}
             emailCount={emailCount}
-            parentDraft={course?.isDraft ? course.title : undefined}
+            draftsAbove={course?.isDraft ? [course.title] : []}
+            draftsInside={draftLessons(item)}
+            isLoose={!course}
           />
           <dl className="adm-facts">
             <div>
               <dt>Learners who started</dt>
               <dd>{item.started.toLocaleString('en-GB')}</dd>
-            </div>
-            <div>
-              <dt>Certificates earned</dt>
-              <dd>{item.certified.toLocaleString('en-GB')}</dd>
             </div>
           </dl>
         </aside>

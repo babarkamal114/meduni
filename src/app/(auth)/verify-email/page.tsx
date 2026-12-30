@@ -1,27 +1,23 @@
 import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
+import { redirect as goTo } from 'next/navigation';
 import { getUser } from '@/lib/auth/getUser';
 import { getPendingEmail, maskEmail } from '@/lib/auth/pending-email';
-import { ResendLink } from './resend-link';
+import { safeRedirectPath } from '@/lib/auth/safe-redirect';
+import { CodeForm } from './code-form';
 
-export const metadata: Metadata = { title: 'Check your email' };
+export const metadata: Metadata = { title: 'Confirm your email' };
 
-export default async function VerifyEmailPage(): Promise<React.ReactElement> {
-  const user = await getUser();
-  if (user?.email_verified_at) redirect('/dashboard');
+export default async function VerifyEmailPage({ searchParams }: { searchParams: Promise<{ redirect?: string }> }): Promise<React.ReactElement> {
+  const [user, params] = await Promise.all([getUser(), searchParams]);
+  const redirect = safeRedirectPath(params.redirect) ?? undefined;
+  if (user?.email_verified_at) goTo(redirect ?? '/dashboard');
   const email = user?.email ?? (await getPendingEmail());
   return (
     <>
-      <h1>Check your email</h1>
-      <p className="mu-lead">
-        {email ? `We sent a link to ${maskEmail(email)}.` : 'We sent you a verification link.'} Open it to finish setting up your account.
-      </p>
-      <ul className="mu-list">
-        <li>The link works for 24 hours.</li>
-        <li>If it is not there in a few minutes, look in your spam folder.</li>
-        <li>University inboxes can take longer to let new senders through.</li>
-      </ul>
-      <ResendLink />
+      <h1>Confirm your email</h1>
+      <p className="mu-lead">{email ? `We sent a six-digit code to ${maskEmail(email)}. It works for one hour.` : 'Type the six-digit code from our email.'}</p>
+      <CodeForm knowsEmail={Boolean(email)} redirect={redirect} />
+      <p className="auth-hint">Not there after a few minutes? Look in your spam folder. University inboxes can take longer to let a new sender through.</p>
     </>
   );
 }

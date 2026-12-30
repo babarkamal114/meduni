@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { NumberInput } from '@astryxdesign/core/NumberInput';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { saveLesson } from '@/app/admin/learning/actions';
@@ -38,10 +39,12 @@ interface LessonFormProps {
   moduleId: string;
   lesson?: LessonItem;
   startAs?: LessonKind;
+  isLive?: boolean;
+  passPercent: number;
   children?: React.ReactNode;
 }
 
-export function LessonForm({ moduleId, lesson, startAs = 'video', children }: LessonFormProps): React.ReactElement {
+export function LessonForm({ moduleId, lesson, startAs = 'video', isLive = false, passPercent, children }: LessonFormProps): React.ReactElement {
   const [kind, setKind] = useState<LessonKind>(() => (lesson ? (lesson.lessonType === 'quiz' ? 'quiz' : lesson.videoUrl ? 'video' : 'reading') : startAs));
   const saved = minutesIn(lesson?.duration);
   const savedGuess = lesson ? estimate(lesson.lessonType === 'quiz', lesson.body, minutesIn(lesson.videoDuration), lesson.questions?.length ?? 0) : null;
@@ -120,7 +123,12 @@ export function LessonForm({ moduleId, lesson, startAs = 'video', children }: Le
             {kind === 'quiz' ? (
               <>
                 <RichEditor key="quiz" size="short" label="Introduction" placeholder="Optional. Shown above the first question." value={values.body} onChange={(body) => set({ body })} />
-                <h2>Questions</h2>
+                <div>
+                  <h2>Questions</h2>
+                  <p className="adm-hint-line">
+                    Learners need {passPercent}% to pass. <Link href={`/admin/learning/modules/${moduleId}/edit`}>Change the pass mark</Link>
+                  </p>
+                </div>
                 <QuizBuilder questions={questions.length || lesson ? questions : [FIRST]} onChange={(next) => set({ questions: next })} />
               </>
             ) : (
@@ -146,7 +154,11 @@ export function LessonForm({ moduleId, lesson, startAs = 'video', children }: Le
         </form>
         <aside>{children}</aside>
       </div>
-      <SaveBar editor={editor} />
+      <SaveBar
+        editor={editor}
+        isLive={isLive}
+        also={lesson ? undefined : { label: 'Save and add another', onClick: () => void editor.submit((id) => `/admin/learning/modules/${moduleId}/lessons/new?type=${kind}&after=${id}`) }}
+      />
     </>
   );
 }

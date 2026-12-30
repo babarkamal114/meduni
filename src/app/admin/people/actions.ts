@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { blockEmails, unblockEmail } from '@/lib/auth/blocked-emails';
 import { requireAdmin } from '@/lib/auth/requireAdmin';
+import { clearQuizGuard } from '@/lib/data/quiz-guard';
 import { nextSpam } from '@/lib/data/admin';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { AdminActionResult } from '@/types/actions';
@@ -16,6 +17,15 @@ export async function setAdmin(personId: string, makeAdmin: boolean): Promise<Ad
     .eq('id', personId);
   if (error) return { success: false, error: 'Their access could not be changed. Try again.' };
   revalidatePath('/admin', 'layout');
+  return { success: true };
+}
+
+/** Opens a quiz again before its 24 hours are up, and clears the warning. */
+export async function unlockQuiz(personId: string, quizId: string): Promise<AdminActionResult> {
+  await requireAdmin();
+  const { error } = await clearQuizGuard(personId, quizId);
+  if (error) return { success: false, error: 'It could not be unlocked. Try again.' };
+  revalidatePath('/', 'layout');
   return { success: true };
 }
 

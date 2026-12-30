@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { Webinar } from '@/lib/data/webinars';
-import { formatLength, formatPrice } from './webinar-format';
+import { formatLength, formatPrice, isKnown } from './webinar-format';
 
 function DateBlock({ webinar }: { webinar: Webinar }): React.ReactElement {
   if (webinar.status === 'recorded') return <p className="mu-row-date">Replay</p>;
@@ -33,8 +33,8 @@ export function WebinarRows({ webinars }: { webinars: Webinar[] }): React.ReactE
             {webinar.outcomes?.length ? <p className="mu-row-topics">{webinar.outcomes.slice(0, 4).join(', ')}</p> : null}
           </div>
           <p className="mu-row-price">
-            <strong>{formatPrice(webinar.price)}</strong>
-            <span>{formatLength(webinar.duration)}</span>
+            <strong>{isKnown(webinar.price) ? formatPrice(webinar.price) : 'Price to follow'}</strong>
+            {isKnown(webinar.duration) ? <span>{formatLength(webinar.duration)}</span> : null}
           </p>
         </li>
       ))}

@@ -2,14 +2,15 @@ import { AppIcon } from '../app-icon';
 import { Quiz } from '../quiz';
 import { LessonVideoPlayer } from './lesson-video-player';
 import type { ContentItem, ContentQuizItem } from '@/lib/data/learning';
-import { toPublicQuestions } from '@/lib/data/learner';
+import type { QuizGuard } from '@/lib/data/quiz-guard';
 
 interface ContentViewProps {
   content: ContentItem | ContentQuizItem;
   passed: boolean;
+  guard: QuizGuard;
 }
 
-export function ContentView({ content, passed }: ContentViewProps): React.ReactElement {
+export function ContentView({ content, passed, guard }: ContentViewProps): React.ReactElement {
   const back = '/dashboard/learning?show=materials';
   if (content.type === 'quiz') {
     return (
@@ -18,7 +19,8 @@ export function ContentView({ content, passed }: ContentViewProps): React.ReactE
         id={content.id}
         title={content.title}
         intro={content.description || undefined}
-        questions={toPublicQuestions('questions' in content ? content.questions : [])}
+        total={'questions' in content ? content.questions.length : 0}
+        guard={guard}
         passPercent={100}
         alreadyPassed={passed}
         nextHref={back}

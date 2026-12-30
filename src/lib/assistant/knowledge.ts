@@ -2,6 +2,7 @@ import { formatPrice, isOpen } from '@/components/marketing/webinar-format';
 import { GUIDES, isPublished } from '@/content/guides';
 import { parseDocument, plainText } from '@/lib/content/document';
 import { casePath, coursePath, entryHref, getCatalogue, type CatalogueCase, type CatalogueCourse } from '@/lib/data/catalogue';
+import { priceLabel } from '@/lib/orders/paths';
 import { findLesson, getLearnerSnapshot, type LearnerSnapshot } from '@/lib/data/learner';
 import { getLessonById } from '@/lib/data/learning';
 import { getWebinars, type Webinar } from '@/lib/data/webinars';
@@ -36,7 +37,7 @@ export async function readKnowledge(userId: string | null): Promise<Knowledge> {
     .sort((a, b) => Number(b.open) - Number(a.open));
   const courses = catalogue.courses.map((course) => ({
     course,
-    link: { href: isMember ? coursePath(course.slug) : `/courses/${course.slug}`, title: course.title, note: `Free course, ${course.lessons} ${course.lessons === 1 ? 'lesson' : 'lessons'}` },
+    link: { href: isMember ? coursePath(course.slug) : `/courses/${course.slug}`, title: course.title, note: `${course.pence ? `Course, ${priceLabel(course.pence)}` : 'Free course'}, ${course.lessons} ${course.lessons === 1 ? 'lesson' : 'lessons'}` },
   }));
   const cases = catalogue.cases.map((item) => ({
     item,
@@ -57,12 +58,13 @@ export interface OpenPage {
 /** What the person is looking at. A lesson's text is only read once this learner has opened it. */
 export async function readPage(path: string, userId: string | null): Promise<OpenPage> {
   const lessonId = path.match(/^\/dashboard\/learning\/module\/[^/]+\/lesson\/([\w-]+)$/)?.[1];
+  if (/^\/dashboard\/learning\/course\/[^/]+\/final-quiz$/.test(path)) return { about: 'They are on the final quiz of a course.', isQuiz: true };
   if (!lessonId || !userId) return { about: `They are on the page ${path}.`, isQuiz: false };
   const place = await findLesson(userId, lessonId);
   if (!place) return { about: 'They are on a lesson page.', isQuiz: false };
   const { course, module: parent, lesson } = place;
   const title = `They have the lesson "${lesson.title}" open, in the module "${parent.title}" of the course "${course.title}".`;
-  if (lesson.locked) return { about: `${title} It is locked until they finish the lesson before it.`, isQuiz: false };
+  if (lesson.locked) return { about: `${title} It is locked until they ${place.course.needsBuying ? 'buy the course' : 'finish the lesson before it'}.`, isQuiz: false };
   if (lesson.isQuiz) return { about: `${title} It is a quiz.`, isQuiz: true };
   const found = await getLessonById(lessonId, userId);
   const words = found ? plainText(parseDocument(found.lesson.body)).replace(/\s+/g, ' ').trim() : '';

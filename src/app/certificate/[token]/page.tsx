@@ -14,8 +14,8 @@ export async function generateMetadata({ params }: CertificatePublicPageProps): 
   const data = await getCertificateByShareToken(token);
   if (!data) return { title: 'Certificate', robots: { index: false } };
 
-  const title = `${data.userName}, ${data.moduleTitle} certificate`;
-  const description = `${data.userName} finished ${data.moduleTitle} with ${siteConfig.name}. See the certificate and check that it is genuine.`;
+  const title = `${data.userName}, ${data.title} certificate`;
+  const description = `${data.userName} finished ${data.title} with ${siteConfig.name}. See the certificate and check that it is genuine.`;
   const baseUrl = siteConfig.url.replace(/\/$/, '');
   const url = `${baseUrl}/certificate/${token}`;
 
@@ -47,7 +47,7 @@ export default async function CertificatePublicPage({ params }: CertificatePubli
     <div className="certificate-public">
       <h1>This certificate is genuine</h1>
       <p>
-        {siteConfig.name} issued it to {data.userName} for finishing {data.moduleTitle}.
+        {siteConfig.name} issued it to {data.userName} for finishing {data.title}.
       </p>
       <CertificateFrame data={data} shareUrl={`${siteConfig.url.replace(/\/$/, '')}/certificate/${token}`} />
       <dl>
@@ -56,8 +56,8 @@ export default async function CertificatePublicPage({ params }: CertificatePubli
           <dd>{data.userName}</dd>
         </div>
         <div>
-          <dt>Module</dt>
-          <dd>{data.moduleTitle}</dd>
+          <dt>{data.kind === 'course' ? 'Course' : 'Module'}</dt>
+          <dd>{data.title}</dd>
         </div>
         <div>
           <dt>Completed</dt>

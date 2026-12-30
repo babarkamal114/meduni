@@ -5,8 +5,8 @@ import { MoreToRead } from '@/components/marketing/more-to-read';
 import { ClosingSection } from '@/components/marketing/closing-section';
 
 export const metadata: Metadata = genMetadata({
-  title: 'Free 3D anatomy models: heart, inner ear and lungs',
-  description: 'Slice, turn and label free 3D models of the heart, inner ear and lungs in your browser. No account or download needed.',
+  title: 'Free 3D anatomy models: heart, eye, inner ear and lungs',
+  description: 'Slice, turn and label free 3D models of the heart, eye, inner ear and lungs in your browser. No account or download needed.',
   type: 'website',
   url: '/anatomy',
 });
@@ -28,7 +28,7 @@ export default function Page(): React.ReactElement {
         These are simplified teaching models, built to show how structures relate to each other. They are not to scale and
         are not a substitute for an atlas.
       </p>
-      <MoreToRead title="One organ at a time" links={[{ href: '/anatomy/heart', title: 'Heart' }, { href: '/anatomy/inner-ear', title: 'Inner ear' }, { href: '/anatomy/lungs', title: 'Lungs and airway' }]} />
+      <MoreToRead title="One organ at a time" links={[{ href: '/anatomy/heart', title: 'Heart' }, { href: '/anatomy/eye', title: 'Eye' }, { href: '/anatomy/inner-ear', title: 'Inner ear' }, { href: '/anatomy/lungs', title: 'Lungs and airway' }]} />
       <ClosingSection
         title="See it taught with real cases"
         text="Each webinar takes one topic from the anatomy through to the exam station."

@@ -40,7 +40,7 @@ export async function loginAction(
 
   if (error?.code === 'email_not_confirmed' || /not confirmed/i.test(error?.message ?? '')) {
     await setPendingEmail(validation.data.email);
-    redirect('/verify-email');
+    redirect(`/verify-email?redirect=${encodeURIComponent(redirectTo)}`);
   }
 
   if (error) {

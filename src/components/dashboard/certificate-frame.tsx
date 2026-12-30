@@ -12,7 +12,7 @@ interface CertificateFrameProps {
 /** The certificate on screen. It is drawn from the same plan as the PDF. */
 export function CertificateFrame({ data, shareUrl, isThumbnail = false }: CertificateFrameProps): React.ReactElement {
   const { lines, trace, traceOnPanel, qr } = designCertificate(data, shareUrl);
-  const label = `Certificate of completion. ${data.userName} finished ${data.moduleTitle} on ${formatCertificateDate(data.certifiedAt)}. Certificate number ${data.number}.`;
+  const label = `Certificate of completion. ${data.userName} finished ${data.title} on ${formatCertificateDate(data.certifiedAt)}. Certificate number ${data.number}.`;
   return (
     <svg
       className={`certificate ${isThumbnail ? 'is-thumbnail' : ''}`}

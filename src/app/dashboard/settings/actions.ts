@@ -1,7 +1,9 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
 import { z } from 'zod';
+import { sendPasswordChanged } from '@/lib/email/workflows';
 import { createServerClient } from '@/lib/supabase/server';
 import { getUser } from '@/lib/auth/getUser';
 import { newPasswordSchema, personNameSchema } from '@/lib/validations/auth';
@@ -50,6 +52,7 @@ export async function changePassword(
   if (wrong) return { success: false, field: 'current', error: 'That is not your current password.' };
   const { error } = await supabase.auth.updateUser({ password: parsed.data });
   if (error) return { success: false, field: 'next', error: error.message };
+  after(() => sendPasswordChanged({ id: user.id, email: user.email, name: user.full_name }));
   return { success: true };
 }
 

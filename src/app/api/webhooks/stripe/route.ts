@@ -1,119 +1,36 @@
-import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
-import { getWebinarBySlug } from '@/lib/data/webinars';
+import { fulfilPayment, recordRefund } from '@/lib/orders/fulfil';
+import { isSale } from '@/lib/orders/products';
 
-function getStripe(): Stripe | null {
+const refuse = (error: string, status: number): Response => Response.json({ error }, { status });
+
+/** Stripe calls this after a payment or a refund. Any answer other than 200 makes Stripe try again later. */
+export async function POST(request: Request): Promise<Response> {
   const key = process.env.STRIPE_SECRET_KEY?.trim();
-  if (!key) return null;
-  return new Stripe(key);
-}
-
-async function sendPurchaseEmail(
-  userId: string,
-  webinar: { title: string; expert: string; dateLabel: string; price: string; slug: string },
-  paymentIntentId: string,
-  amountPence: number,
-): Promise<void> {
-  try {
-    const { createAdminClient } = await import('@/lib/supabase/admin');
-    const admin = createAdminClient();
-    const { data: profile } = await (admin as any)
-      .from('profiles')
-      .select('email, full_name')
-      .eq('id', userId)
-      .single() as { data: { email: string; full_name: string | null } | null };
-
-    if (!profile?.email) return;
-
-    const { renderEmail } = await import('@/lib/email/render');
-    const { PurchaseConfirmationEmail } = await import(
-      '@/lib/email/templates/purchase-confirmation'
-    );
-    const { sendEmail } = await import('@/lib/email/resend');
-
-    const html = await renderEmail(
-      PurchaseConfirmationEmail({
-        buyerName: profile.full_name?.trim() || profile.email.split('@')[0] || 'there',
-        webinarTitle: webinar.title,
-        webinarExpert: webinar.expert,
-        webinarDate: webinar.dateLabel,
-        amount: `£${(amountPence / 100).toFixed(2)}`,
-        receiptId: paymentIntentId,
-        webinarUrl: `/dashboard/webinars/${webinar.slug}`,
-      }),
-    );
-
-    const { success, error } = await sendEmail({
-      to: profile.email,
-      subject: `Booking confirmed: ${webinar.title} — MedUni`,
-      html,
-    });
-
-    if (!success) {
-      console.error('[stripe webhook] purchase email failed:', error?.message);
-    }
-  } catch (err) {
-    console.error('[stripe webhook] purchase email error:', err);
-  }
-}
-
-export async function POST(request: NextRequest): Promise<NextResponse> {
-  const stripe = getStripe();
-  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
-
-  if (!stripe || !webhookSecret) {
-    return NextResponse.json(
-      { error: 'Webhook not configured' },
-      { status: 500 }
-    );
-  }
-
-  let body: string;
-  try {
-    body = await request.text();
-  } catch {
-    return NextResponse.json({ error: 'Invalid body' }, { status: 400 });
-  }
-
+  const secret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
+  if (!key || !secret) return refuse('Webhook not configured', 500);
   const signature = request.headers.get('stripe-signature');
-  if (!signature) {
-    return NextResponse.json({ error: 'Missing stripe-signature' }, { status: 400 });
-  }
+  if (!signature) return refuse('Missing stripe-signature', 400);
 
   let event: Stripe.Event;
   try {
-    event = stripe.webhooks.constructEvent(body, signature, webhookSecret);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Invalid signature';
-    return NextResponse.json({ error: message }, { status: 400 });
+    event = new Stripe(key).webhooks.constructEvent(await request.text(), signature, secret);
+  } catch (error) {
+    return refuse(error instanceof Error ? error.message : 'Invalid signature', 400);
   }
 
-  if (event.type === 'payment_intent.succeeded') {
-    const paymentIntent = event.data.object as Stripe.PaymentIntent;
-    const slug = paymentIntent.metadata?.webinar_slug;
-    const userId = paymentIntent.metadata?.user_id;
-
-    if (slug && typeof slug === 'string' && userId && typeof userId === 'string') {
-      const webinar = await getWebinarBySlug(slug, true);
-      if (webinar) {
-        const { getWebinarRegistration, registerUserForWebinarAsAdmin } = await import('@/lib/data/webinars');
-        const existing = await getWebinarRegistration(userId, webinar.id);
-        if (!existing) {
-          const { error } = await registerUserForWebinarAsAdmin(userId, webinar.id, paymentIntent.id);
-          if (error) {
-            console.error('[stripe webhook] webinar registration failed', error);
-          }
-        }
-
-        await sendPurchaseEmail(
-          userId,
-          webinar,
-          paymentIntent.id,
-          paymentIntent.amount,
-        );
+  try {
+    if (event.type === 'payment_intent.succeeded' && isSale(event.data.object)) {
+      const result = await fulfilPayment(event.data.object);
+      if (!result.ok) {
+        console.error('[stripe webhook] An order was not saved:', result.error);
+        if (/not saved/.test(result.error)) return refuse(result.error, 500);
       }
     }
+    if (event.type === 'charge.refunded') await recordRefund(event.data.object);
+  } catch (error) {
+    console.error('[stripe webhook]', error);
+    return refuse('Failed, please retry', 500);
   }
-
-  return NextResponse.json({ received: true });
+  return Response.json({ received: true });
 }

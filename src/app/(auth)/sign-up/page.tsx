@@ -20,7 +20,7 @@ export default async function SignUpPage({ searchParams }: SignUpPageProps): Pro
       <h1>Create your account</h1>
       <p className="mu-lead">
         {redirect?.startsWith('/dashboard/learning')
-          ? 'It is free, and opens every course and case study.'
+          ? 'It is free, and opens every case study and free course.'
           : 'It is free, and keeps your tickets, replays and progress in one place.'}
       </p>
       <AuthForm action={registerAction} mode="signup" redirect={redirect} />

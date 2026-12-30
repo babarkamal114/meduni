@@ -31,6 +31,22 @@ export const questionsSchema = z.array(
     .refine((value) => value.options.filter((option) => option.correct).length === 1, 'needs one right answer')
 );
 
+/** The same questions while a quiz is still a draft, when they can be half written. */
+const draftQuestionsSchema = z.array(
+  z.object({
+    id: z.string().min(1),
+    question: z.string().trim(),
+    explanation: z.string().trim().max(2000).optional(),
+    options: z.array(z.object({ id: z.string().min(1), label: z.string().trim(), correct: z.boolean() })).max(6),
+  })
+);
+
+/** How many questions a learner could not answer yet. */
+export function unfinishedQuestions(questions: unknown): number {
+  const list = (Array.isArray(questions) ? questions : []) as { question?: string; options?: { label?: string; correct?: boolean }[] }[];
+  return list.filter(({ question, options = [] }) => !question?.trim() || options.filter((option) => option.label?.trim()).length < 2 || !options.some((option) => option.correct && option.label?.trim())).length;
+}
+
 /** Turns the first quiz problem into a sentence that says which question it is. */
 export function questionError(error: ZodError): string | null {
   const issue = error.issues.find((item) => item.path[0] === 'questions');
@@ -58,7 +74,10 @@ export const courseSchema = z.object({
   description: text(2000),
   coverUrl: link,
   lockMode: z.enum(['course', 'module', 'off']),
-});
+  isPaid: z.boolean(),
+  /** In pounds. Only counts when the course is paid. */
+  price: z.number('Enter a price in pounds').max(5000, 'Check the price').nullable(),
+}).refine(({ isPaid, price }) => !isPaid || (price ?? 0) >= 0.3, { path: ['price'], message: 'Enter a price of £0.30 or more, or make the course free' });
 
 export const moduleSchema = z.object({ title, slug: slug.or(z.literal('')), description: text(2000), passPercent: percent });
 
@@ -71,6 +90,17 @@ export const lessonSchema = z.object({
   videoMinutes: z.number('Enter minutes as a number').int().min(1).max(600).nullable(),
   questions: questionsSchema.max(50, 'Keep a quiz to 50 questions'),
 });
+
+export const draftLessonSchema = lessonSchema.extend({ questions: draftQuestionsSchema.max(50, 'Keep a quiz to 50 questions') });
+
+export const finalQuizSchema = z.object({
+  intro: text(20_000),
+  passPercent: percent,
+  isLive: z.boolean(),
+  questions: questionsSchema.min(1, 'Add at least one question before you open it').max(100, 'Keep a quiz to 100 questions'),
+});
+
+export const draftFinalQuizSchema = finalQuizSchema.extend({ questions: draftQuestionsSchema.max(100, 'Keep a quiz to 100 questions') });
 
 export const caseSchema = z.object({
   title,
@@ -113,5 +143,6 @@ export type WebinarInput = z.input<typeof webinarSchema>;
 export type CourseInput = z.input<typeof courseSchema>;
 export type ModuleInput = z.input<typeof moduleSchema>;
 export type LessonInput = z.input<typeof lessonSchema>;
+export type FinalQuizInput = z.input<typeof draftFinalQuizSchema>;
 export type CaseInput = z.input<typeof caseSchema>;
 export type MaterialInput = z.input<typeof materialSchema>;

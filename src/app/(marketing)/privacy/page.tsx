@@ -56,6 +56,11 @@ const SECTIONS: LegalSection[] = [
                 <td>Contract</td>
               </tr>
               <tr>
+                <th scope="row">Leaving a quiz</th>
+                <td>If you go to another tab or app during a quiz, we record when, to give a warning or lock that quiz for 24 hours. We cannot see what you opened. Our team can unlock it if you ask.</td>
+                <td>Legitimate interests: fair quizzes and certificates that mean something</td>
+              </tr>
+              <tr>
                 <th scope="row">Live sessions</th>
                 <td>Sessions run on Zoom and are recorded for the replay. If you speak, write in the chat or turn your camera on, that may be in the recording.</td>
                 <td>Legitimate interests: teaching live, and giving ticket holders the replay</td>
@@ -96,7 +101,7 @@ const SECTIONS: LegalSection[] = [
         <p>We do not sell your information. These companies process it for us, or provide part of the service:</p>
         <ul>
           <li>
-            <strong>Supabase</strong> holds our database, sign-in and uploaded files.
+            <strong>Supabase</strong> holds our database, sign-in and some uploaded files.
           </li>
           <li>
             <strong>Stripe</strong> takes payments. <a href="https://stripe.com/gb/privacy">Stripe’s privacy policy</a>
@@ -105,7 +110,10 @@ const SECTIONS: LegalSection[] = [
             <strong>Zoom</strong> runs live sessions. <a href="https://www.zoom.com/en/trust/privacy/">Zoom’s privacy information</a>
           </li>
           <li>
-            <strong>Resend</strong> sends our emails.
+            <strong>Microsoft</strong> sends our emails, such as codes, tickets and invoices, from a Microsoft 365 mailbox.
+          </li>
+          <li>
+            <strong>Resend</strong> sends our news emails, and other emails if Microsoft is not available.
           </li>
           <li>
             <strong>OpenAI</strong> writes the assistant’s AI answers. It does not use them to train its models, and may keep them for up to 30 days to check for misuse.
@@ -114,14 +122,14 @@ const SECTIONS: LegalSection[] = [
             <strong>YouTube and Vimeo</strong> show some lesson videos, but only once you press play.
           </li>
           <li>
-            <strong>Cloudflare</strong> may check that sign-ups come from a person and not a bot.
+            <strong>Cloudflare</strong> stores our lesson videos, webinar replays, pictures and PDFs. It may also check that sign-ups come from a person and not a bot.
           </li>
           <li>
             <strong>Our website host</strong> stores and delivers the site.
           </li>
         </ul>
         <p>We may also share information with our accountants and advisers, or with the authorities where the law requires it.</p>
-        <p>Your certificates are private until you share the link or download one. The link and the code printed on the PDF show your name, the module, the date and the certificate number to anyone who has them.</p>
+        <p>Your certificates are private until you share the link or download one. The link and the code printed on the PDF show your name, the course, the date and the certificate number to anyone who has them.</p>
       </>
     ),
   },
@@ -147,6 +155,9 @@ const SECTIONS: LegalSection[] = [
         </li>
         <li>
           <strong>Messages:</strong> until we have dealt with them, and for a reasonable time after in case you come back to us.
+        </li>
+        <li>
+          <strong>A record of emails we sent you:</strong> 90 days. It says which email and when, so that we can help if one does not arrive.
         </li>
         <li>
           <strong>News emails:</strong> until you unsubscribe. We then keep a note of that, so that we do not email you again.
@@ -202,7 +213,7 @@ export default function PrivacyPage(): React.ReactElement {
   return (
     <LegalPage
       title="Privacy policy"
-      updated="26 December 2026"
+      updated="30 December 2026"
       short={[
         'We collect what we need to run your account, your learning and your tickets.',
         'We never sell your information or use it for advertising.',

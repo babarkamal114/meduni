@@ -11,9 +11,9 @@ const STEPS = [
   },
   {
     step: 'Step 2',
-    title: 'Register',
+    title: 'Get your ticket',
     description:
-      'Create an account and secure your place. Simple checkout with secure payment.',
+      'Pay by card with just your name and email. We send your ticket and set up your account.',
     alignRight: true,
   },
   {

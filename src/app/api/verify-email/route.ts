@@ -1,11 +1,13 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { safeRedirectPath } from '@/lib/auth/safe-redirect';
+import { sendWelcome } from '@/lib/email/workflows';
 import { createAdminClient } from '@/lib/supabase/admin';
 
+/** For links in emails sent before codes replaced them. */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const token = request.nextUrl.searchParams.get('token');
 
-  if (!token?.trim()) {
+  if (!token?.trim() || token.startsWith('code:')) {
     return NextResponse.redirect(
       new URL('/sign-in?error=missing_token', request.url)
     );
@@ -44,6 +46,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     .eq('id', row.user_id);
 
   await (admin as any).from('email_verification_tokens').delete().eq('id', row.id);
+  after(() => sendWelcome(row.user_id));
 
   return NextResponse.redirect(
     new URL(

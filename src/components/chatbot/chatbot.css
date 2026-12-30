@@ -53,6 +53,15 @@
 .chat-opener svg {
   width: 26px;
 }
+/* On a lesson it shrinks to its icon, so it does not cover the text. */
+body:has(.app-lesson) .chat-opener {
+  justify-content: center;
+  width: 52px;
+  padding: 0;
+}
+body:has(.app-lesson) .chat-opener span {
+  display: none;
+}
 .chat.is-open .chat-opener {
   display: none;
 }

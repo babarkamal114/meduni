@@ -2,10 +2,12 @@
 
 import { randomUUID } from 'crypto';
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
 import { freeSlug, saveError } from '@/lib/admin/slugs';
 import { requireAdmin } from '@/lib/auth/requireAdmin';
 import { getWebinar } from '@/lib/data/admin';
 import { setDraft } from '@/lib/data/drafts';
+import { sendMoved, sendReplayReady, sendTicket } from '@/lib/email/workflows';
 import { createZoomMeeting, getZoomStartUrl, toZoomDurationMinutes, updateZoomMeeting, zoomMeetingId } from '@/lib/integrations/zoom';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { ukLocalToIso } from '@/lib/utils/uk-time';
@@ -14,13 +16,16 @@ import type { AdminActionResult } from '@/types/actions';
 
 const refresh = (): void => revalidatePath('/', 'layout');
 
+/** The form has no seconds, so a saved time that does must not look like a change. */
+const minuteOf = (iso: string): number => Math.floor(new Date(iso).getTime() / 60_000);
+
 function zoomReason(error: unknown): string {
   console.error('[admin] Zoom:', error);
   return error instanceof Error ? error.message.slice(0, 200) : 'Zoom did not answer';
 }
 
 /** Creates a webinar as a draft, or updates one. Keeps the Zoom meeting in step. */
-export async function saveWebinar(id: string | null, input: WebinarInput, makeZoom: boolean): Promise<AdminActionResult> {
+export async function saveWebinar(id: string | null, input: WebinarInput, makeZoom: boolean, tellHolders = false): Promise<AdminActionResult> {
   await requireAdmin();
   const parsed = webinarSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: 'Some details need fixing.', fieldErrors: formatZodFieldErrors(parsed.error) };
@@ -78,6 +83,14 @@ export async function saveWebinar(id: string | null, input: WebinarInput, makeZo
   if (id) {
     const { error } = await db.from('webinars').update(row).eq('id', id);
     if (error) return saveError(error);
+    if (tellHolders && before && before.tickets > 0) {
+      const people = `${before.tickets} ${before.tickets === 1 ? 'ticket holder' : 'ticket holders'}`;
+      const isMoved = scheduledAt && new Date(scheduledAt) > new Date() && (!before.scheduledAt || minuteOf(before.scheduledAt) !== minuteOf(scheduledAt));
+      const hasNewReplay = values.replayUrl && !before.replayUrl;
+      if (isMoved) after(() => sendMoved(id, before.scheduledAt));
+      if (hasNewReplay) after(() => sendReplayReady(id));
+      if (isMoved || hasNewReplay) notice = [notice, `Saved. We are emailing ${people}.`].filter(Boolean).join(' ');
+    }
     refresh();
     return { success: true, id, notice };
   }
@@ -144,6 +157,7 @@ export async function giveTicket(webinarId: string, email: string): Promise<Admi
   const { error } = await db.from('webinar_registrations').insert({ user_id: person.id, webinar_id: webinarId });
   if (error?.code === '23505') return { success: false, error: 'They already have a ticket.' };
   if (error) return saveError(error);
+  after(() => sendTicket(person.id, webinarId));
   refresh();
   return { success: true };
 }

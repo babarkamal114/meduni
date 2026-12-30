@@ -21,7 +21,7 @@ export default async function AttendeesPage({ params }: { params: Promise<{ id: 
         text={[webinar.title, webinar.scheduledAt ? ukDateTime(webinar.scheduledAt) : '', count ? `${paid} paid by card` : ''].filter(Boolean).join(', ')}
         back={{ href: `/admin/webinars/${id}/edit`, label: 'Edit webinar' }}
       />
-      <Attendees webinarId={id} attendees={attendees} />
+      <Attendees id={id} attendees={attendees} />
     </div>
   );
 }

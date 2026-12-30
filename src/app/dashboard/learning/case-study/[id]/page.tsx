@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { CaseStudyView } from '@/components/dashboard/case-study-view';
 import { requireUser } from '@/lib/auth/requireUser';
 import { getCaseStudyById, getCaseStudyQuizPassed } from '@/lib/data/learning';
-import { toPublicQuestions } from '@/lib/data/learner';
+import { readQuizGuard } from '@/lib/data/quiz-guard';
 
 interface CaseStudyPageProps {
   params: Promise<{ id: string }>;
@@ -18,5 +18,5 @@ export default async function CaseStudyPage({ params }: CaseStudyPageProps): Pro
   const caseStudy = await getCaseStudyById(id);
   if (!caseStudy) notFound();
   const { questions, ...rest } = caseStudy;
-  return <CaseStudyView caseStudy={rest} questions={toPublicQuestions(questions)} quizPassed={await getCaseStudyQuizPassed(user.id, id)} />;
+  return <CaseStudyView caseStudy={rest} total={questions?.length ?? 0} guard={await readQuizGuard(user.id, id)} quizPassed={await getCaseStudyQuizPassed(user.id, id)} />;
 }

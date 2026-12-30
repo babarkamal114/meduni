@@ -36,7 +36,9 @@ function write(key: string, value: number): void {
 const outsider = (url: string): string | null => (/youtu\.?be/i.test(url) ? 'YouTube' : /vimeo\.com/i.test(url) ? 'Vimeo' : null);
 
 /** Video with speed control. Remembers the place on this device and picks up from it. */
-export function LessonVideoPlayer({ url, storageId }: { url: string; storageId: string }): React.ReactElement {
+export function LessonVideoPlayer({ url: latest, storageId }: { url: string; storageId: string }): React.ReactElement {
+  // Private videos get a new address each time the page refreshes. Keep the first, or the video would start again.
+  const [url] = useState(latest);
   const placeKey = `meduni:place:${storageId}`;
   const media = useRef<HTMLVideoElement | null>(null);
   const frame = useRef<HTMLDivElement | null>(null);

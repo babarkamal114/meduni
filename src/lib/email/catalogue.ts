@@ -41,6 +41,7 @@ export const sampleInvoice = (): Invoice => ({
 
 export const SAMPLES: Sample[] = [
   { id: 'verify-code', name: 'Sign-up code', when: 'Someone signs up, or asks for a new code', group: 'Account', make: () => emails.verifyCodeEmail({ name, code: '482913' }) },
+  { id: 'sign-in-code', name: 'Sign-in code', when: 'Someone signs in with the right password', group: 'Account', make: () => emails.signInCodeEmail({ name, code: '482913', minutes: 10 }) },
   { id: 'welcome', name: 'Welcome', when: 'They enter the right code', group: 'Account', make: () => emails.welcomeEmail({ name }) },
   { id: 'password-reset', name: 'Password reset', when: 'Someone asks to reset their password', group: 'Account', make: () => emails.passwordResetEmail({ name, url: '#' }) },
   { id: 'password-changed', name: 'Password changed', when: 'A password is changed', group: 'Account', make: () => emails.passwordChangedEmail({ name, changedAt: new Date().toISOString() }) },

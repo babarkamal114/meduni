@@ -71,6 +71,23 @@ export const verifyCodeEmail = ({ name, code }: Person & { code: string }): Emai
   ),
 });
 
+export const signInCodeEmail = ({ name, code, minutes }: Person & { code: string; minutes: number }): Email => ({
+  subject: `${code} is your MedUni sign-in code`,
+  preview: 'Enter it to finish signing in.',
+  body: (
+    <>
+      <Title>Finish signing in</Title>
+      <Hello name={name} />
+      <Words>Enter this code on the sign-in page:</Words>
+      <Code value={code} />
+      <Words>It works for {minutes} minutes, and only once.</Words>
+      <Words isQuiet>
+        Was this not you? Then someone else knows your password. They cannot get in without this code, but <TextLink href={at('/reset-password')}>choose a new password</TextLink> now. Never share the code with anyone. We will not ask you for it.
+      </Words>
+    </>
+  ),
+});
+
 export const welcomeEmail = ({ name }: Person): Email => ({
   subject: 'Welcome to MedUni',
   preview: 'Your account is ready. Here is where to start.',

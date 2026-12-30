@@ -2,10 +2,12 @@
 
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
-import { checkCode, issueCode } from '@/lib/auth/email-code';
+import { approveSession } from '@/lib/auth/approved-session';
+import { cancelCodes, checkCode, issueCode } from '@/lib/auth/email-code';
 import { getPendingEmail, setPendingEmail } from '@/lib/auth/pending-email';
 import { safeRedirectPath } from '@/lib/auth/safe-redirect';
 import { sendCode, sendWelcome } from '@/lib/email/workflows';
+import { tooMany, visitorAddress } from '@/lib/security/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createServerClient } from '@/lib/supabase/server';
 
@@ -39,6 +41,12 @@ export async function verifyCode(input: { code: string; email?: string; redirect
   // The same words whether or not there is an account, so this cannot be used to look people up.
   if (!person) return { error: NO_MATCH };
 
+  const wait = await tooMany([
+    ['codePerPerson', person.id],
+    ['codePerAddress', await visitorAddress()],
+  ]);
+  if (wait) return { error: wait };
+
   if (!person.isVerified) {
     const result = await checkCode(person.id, code);
     if (result !== 'right') return { error: result === 'wrong' ? NO_MATCH : EXPIRED };
@@ -49,6 +57,11 @@ export async function verifyCode(input: { code: string; email?: string; redirect
       console.error('[verify] The code was right but could not be saved:', error?.message ?? unsaved?.message);
       return { error: 'The code was right, but we could not save it. Ask for a new code and try again.' };
     }
+    if (person.isSignedIn) {
+      const { data } = await (await createServerClient()).auth.getSession();
+      const { error: notApproved } = await approveSession(data.session);
+      if (notApproved) console.error('[verify] The session was not approved:', notApproved);
+    }
     after(() => sendWelcome(person.id));
   } else if (!person.isSignedIn) return { error: NO_MATCH };
 
@@ -56,16 +69,19 @@ export async function verifyCode(input: { code: string; email?: string; redirect
   redirect(person.isSignedIn ? to : `/sign-in?verified=1&redirect=${encodeURIComponent(to)}`);
 }
 
-export async function sendNewCode(typed?: string): Promise<{ success: true } | { success: false; error: string }> {
+export async function sendNewCode(typed?: string): Promise<{ success: true } | { success: false; error: string; isRecent?: boolean }> {
   try {
+    const wait = await tooMany([['codeEmails', await visitorAddress()]]);
+    if (wait) return { success: false, error: wait };
     const { email, person } = await findWaiting(typed);
     if (!email) return { success: false, error: 'Type the email you signed up with first.' };
     if (typed) await setPendingEmail(email);
     if (!person || (person.isVerified && !person.isSignedIn)) return { success: true };
     if (person.isVerified) return { success: false, error: 'Your email is already confirmed. You can open your dashboard.' };
     const issued = await issueCode(person.id);
-    if ('error' in issued) return { success: false, error: issued.error };
+    if ('error' in issued) return { success: false, ...issued };
     const { ok } = await sendCode(person, issued.code);
+    if (!ok) await cancelCodes(person.id);
     return ok ? { success: true } : { success: false, error: 'The email could not be sent. Please try again in a minute, or email us for help.' };
   } catch (error) {
     console.error('[verify] A new code was not sent:', error);

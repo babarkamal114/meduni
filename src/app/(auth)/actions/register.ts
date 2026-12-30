@@ -9,6 +9,7 @@ import { sendCode } from '@/lib/email/workflows';
 import { safeRedirectPath } from '@/lib/auth/safe-redirect';
 import { setPendingEmail } from '@/lib/auth/pending-email';
 import { isEmailBlocked } from '@/lib/auth/blocked-emails';
+import { tooMany, visitorAddress } from '@/lib/security/rate-limit';
 import { passesHumanCheck } from '@/lib/auth/human-check';
 import type { AuthActionResult } from '@/types/actions';
 
@@ -36,6 +37,8 @@ export async function registerAction(
   if (formData.get('website') || !(seconds >= 3)) {
     return { success: false, error: 'That was too quick for us to check. Wait a few seconds and try again.' };
   }
+  const wait = await tooMany([['signUp', await visitorAddress()]]);
+  if (wait) return { success: false, error: wait };
   if (!(await passesHumanCheck(formData.get('human')))) {
     return { success: false, error: 'We could not confirm you are a person. Complete the check and try again.' };
   }

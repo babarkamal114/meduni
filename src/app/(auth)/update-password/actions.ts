@@ -2,9 +2,11 @@
 
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
+import { approveSession } from '@/lib/auth/approved-session';
 import { getUser } from '@/lib/auth/getUser';
 import { sendPasswordChanged } from '@/lib/email/workflows';
 import { markVerified } from '@/lib/data/profiles';
+import { tooMany, visitorAddress } from '@/lib/security/rate-limit';
 import { createServerClient } from '@/lib/supabase/server';
 import { newPasswordSchema } from '@/lib/validations/auth';
 
@@ -13,10 +15,14 @@ export async function updatePassword(password: string, token?: string): Promise<
   const parsed = newPasswordSchema.safeParse(password);
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
+  const wait = await tooMany([['newPassword', await visitorAddress()]]);
+  if (wait) return { error: wait };
   const supabase = await createServerClient();
   if (token) {
-    const { error } = await supabase.auth.verifyOtp({ type: 'recovery', token_hash: token });
+    const { data: opened, error } = await supabase.auth.verifyOtp({ type: 'recovery', token_hash: token });
     if (error) return { error: 'This link has expired or has already been used. Ask for a new one.' };
+    // The link came by email, so it does the same job as a code.
+    await approveSession(opened.session);
   }
   const { data } = await supabase.auth.getUser();
   if (!data.user) return { error: 'This link has expired. Ask for a new one.' };

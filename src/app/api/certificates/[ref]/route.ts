@@ -4,6 +4,7 @@ import { getOrCreateShareLink } from '@/app/dashboard/learning/actions';
 import { getUser } from '@/lib/auth/getUser';
 import { canPrintName } from '@/lib/certificate/design';
 import { getCertificateData } from '@/lib/data/learning';
+import { sayWait, secondsToWait } from '@/lib/security/rate-limit';
 import { titleToSlug } from '@/lib/utils/slug';
 import { CertificateDocument } from '@/lib/pdf/certificate-document';
 
@@ -15,6 +16,8 @@ const refuse = (error: string, status: number): NextResponse => NextResponse.jso
 export async function GET(_request: Request, { params }: { params: Promise<{ ref: string }> }): Promise<NextResponse> {
   const [{ ref }, user] = await Promise.all([params, getUser()]);
   if (!user?.id) return refuse('Sign in to download your certificate.', 401);
+  const wait = await secondsToWait('pdf', user.id);
+  if (wait) return refuse(`Too many downloads. Wait ${sayWait(wait)}, then try again.`, 429);
   const data = await getCertificateData(user.id, ref);
   if (!data) return refuse('You have not earned this certificate yet.', 404);
   if (!data.hasName || !canPrintName(data.userName)) return refuse('Add your name in English letters in Settings first.', 409);

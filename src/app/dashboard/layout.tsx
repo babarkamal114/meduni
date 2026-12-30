@@ -5,6 +5,7 @@ import '@/app/(marketing)/marketing.css';
 import '@/app/learner.css';
 import type { Metadata } from 'next';
 import { Assistant } from '@/components/chatbot/assistant';
+import { ConfirmEmail } from '@/components/dashboard/confirm-email';
 import { DashboardShell } from '@/components/layout/dashboard-shell';
 import { MarketingTheme } from '@/components/marketing/marketing-theme';
 import { requireUser } from '@/lib/auth/requireUser';
@@ -20,7 +21,10 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
   const user = await requireUser();
   return (
     <MarketingTheme>
-      <DashboardShell user={user}>{children}</DashboardShell>
+      <DashboardShell user={user}>
+        {user.email_verified_at ? null : <ConfirmEmail email={user.email} />}
+        {children}
+      </DashboardShell>
       <div className="app-chat">
         <Assistant />
       </div>

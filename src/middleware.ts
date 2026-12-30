@@ -1,9 +1,26 @@
+import { addressIn } from '@/lib/security/address';
+import { LIMITS } from '@/lib/security/limits';
+import { countInMemory } from '@/lib/security/memory-counter';
 import { createServerClient } from '@/lib/supabase/middleware';
 import { NextResponse, type NextRequest } from 'next/server';
 
 const NEEDS_ACCOUNT = /^\/(dashboard|admin)(\/|$)/;
 
+/** Stripe and the reminder timer prove who they are, and must never be turned away. */
+const TRUSTED = /^\/api\/(webhooks|cron)\//;
+
+/** Slows down one address that asks for far more than a person would. */
+function brake(request: NextRequest): NextResponse | null {
+  const { pathname } = request.nextUrl;
+  if (TRUSTED.test(pathname)) return null;
+  const kind = pathname.startsWith('/api/') ? 'api' : 'pages';
+  const wait = countInMemory(`${kind}:${addressIn(request.headers)}`, LIMITS[kind].most, LIMITS[kind].seconds);
+  return wait ? new NextResponse('Too many requests. Wait a minute, then reload the page.', { status: 429, headers: { 'Retry-After': String(wait), 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' } }) : null;
+}
+
 export async function middleware(request: NextRequest): Promise<NextResponse> {
+  const stopped = brake(request);
+  if (stopped) return stopped;
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     return NextResponse.next({ request: { headers: request.headers } });
   }

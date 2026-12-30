@@ -3,6 +3,7 @@
 import { siteConfig } from '@/config/site';
 import { canSendEmail, sentRecently } from '@/lib/email/send';
 import { sendPasswordReset } from '@/lib/email/workflows';
+import { tooMany, visitorAddress } from '@/lib/security/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createServerClient } from '@/lib/supabase/server';
 
@@ -10,6 +11,11 @@ import { createServerClient } from '@/lib/supabase/server';
 export async function requestPasswordReset(typed: string): Promise<{ success: boolean; error?: string }> {
   const email = typed.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { success: false, error: 'Please enter a valid email address.' };
+  const wait = await tooMany([
+    ['resetPerEmail', email],
+    ['resetPerAddress', await visitorAddress()],
+  ]);
+  if (wait) return { success: false, error: wait };
   try {
     if (!canSendEmail()) {
       const supabase = await createServerClient();

@@ -14,7 +14,7 @@ interface SignUpPageProps {
 export default async function SignUpPage({ searchParams }: SignUpPageProps): Promise<React.ReactElement> {
   const [params, user] = await Promise.all([searchParams, getUser()]);
   const redirect = safeRedirectPath(params.redirect);
-  if (user?.email_verified_at) goTo(redirect ?? '/dashboard');
+  if (user?.email_verified_at || user?.hasGivenCode) goTo(redirect ?? '/dashboard');
   return (
     <>
       <h1>Create your account</h1>

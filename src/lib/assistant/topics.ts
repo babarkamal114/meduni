@@ -21,12 +21,12 @@ export const TOPICS: Topic[] = [
   {
     question: 'I cannot sign in',
     words: ['login', 'log in', 'logging in', 'sign in', 'signing in', 'password', 'forgot', 'forgotten', 'reset', 'locked out'],
-    answer: `Try [signing in](/sign-in) with the email you used to join. If you have forgotten your password, [reset it](/reset-password) and we will email you a link. It works once, for one hour.\n\nBought a ticket without an account? Use the “Choose a password” button in your ticket email first.\n\nStill stuck? Email ${email}.`,
+    answer: `Try [signing in](/sign-in) with the email you used to join. Once your password is right, we email you a six-digit code to finish. It works for 10 minutes. If you have forgotten your password, [reset it](/reset-password) and we will email you a link. It works once, for one hour.\n\nBought a ticket without an account? Use the “Choose a password” button in your ticket email first.\n\nStill stuck? Email ${email}.`,
   },
   {
-    question: 'I did not get my confirmation email',
+    question: 'I did not get my code by email',
     words: ['confirmation email', 'verify', 'verification', 'code', 'six digit', 'confirm my email', 'no email', 'did not get', "didn't get", 'not received', 'spam folder', 'activation'],
-    answer: `We send a six-digit code when you sign up. Look in your spam folder first, as university inboxes can be strict. If it is not there after a few minutes, [sign in](/sign-in) and choose “Send a new code”. Each code works for one hour, and only the newest one works.`,
+    answer: `We send a six-digit code when you sign up and each time you sign in. Look in your spam folder first, as university inboxes can be strict. If it is not there after a few minutes, [sign in](/sign-in) again to get a new one. Only the newest code works.`,
   },
   {
     question: 'How do I create an account?',

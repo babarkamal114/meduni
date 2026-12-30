@@ -49,6 +49,11 @@ const SECTIONS: LegalSection[] = [
                 <td>1 hour</td>
               </tr>
               <tr>
+                <th scope="row">meduni_sign_in</th>
+                <td>Remembers that your password was right while you type the code from your email.</td>
+                <td>30 minutes, or until you are signed in</td>
+              </tr>
+              <tr>
                 <th scope="row">meduni_order</th>
                 <td>Remembers a ticket you buy without signing in, so that only you can see the page that follows.</td>
                 <td>1 day</td>

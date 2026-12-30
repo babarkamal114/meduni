@@ -1,8 +1,6 @@
 'use server';
 
-import { headers } from 'next/headers';
 import { z } from 'zod';
-import { mayAsk } from '@/lib/assistant/limits';
 import { isEmailBlocked } from '@/lib/auth/blocked-emails';
 import { getUser } from '@/lib/auth/getUser';
 import { passesHumanCheck } from '@/lib/auth/human-check';
@@ -12,6 +10,7 @@ import { formatZodFieldErrors, personNameSchema } from '@/lib/validations/auth';
 import { correctOrderEmail, resendOrder } from '@/lib/orders/after-guest-sale';
 import type { ProductKind } from '@/lib/orders/paths';
 import { loadProduct, owns } from '@/lib/orders/products';
+import { tooMany, visitorAddress } from '@/lib/security/rate-limit';
 
 const detailsSchema = z.object({ name: personNameSchema, email: z.string().trim().toLowerCase().min(1, 'Enter your email').email('Check this email address') });
 
@@ -35,8 +34,8 @@ export async function startOrder(details: OrderDetails): Promise<StartResult> {
   const parsed = detailsSchema.safeParse(details);
   if (!parsed.success) return { error: '', fields: formatZodFieldErrors(parsed.error) };
   const { name, email } = parsed.data;
-  const from = (await headers()).get('x-forwarded-for')?.split(',')[0].trim() ?? 'unknown';
-  if (!mayAsk(`order:${from}`)) return { error: 'That is a lot of tries in a short time. Wait a minute and try again. You have not been charged.' };
+  const wait = await tooMany([['order', await visitorAddress()]]);
+  if (wait) return { error: `${wait} You have not been charged.` };
   if (await getUser()) return { error: 'You are signed in now, so reload this page to carry on. You have not been charged.' };
 
   try {
@@ -64,5 +63,12 @@ export async function startOrder(details: OrderDetails): Promise<StartResult> {
 
 export type NoteResult = { ok: true } | { ok: false; error: string };
 
-export const sendOrderAgain = async (order: string): Promise<NoteResult> => resendOrder(order);
-export const changeOrderEmail = async (order: string, email: string): Promise<NoteResult> => correctOrderEmail(order, email);
+export async function sendOrderAgain(order: string): Promise<NoteResult> {
+  const wait = await tooMany([['orderEmail', await visitorAddress()]]);
+  return wait ? { ok: false, error: wait } : resendOrder(order);
+}
+
+export async function changeOrderEmail(order: string, email: string): Promise<NoteResult> {
+  const wait = await tooMany([['orderEmail', await visitorAddress()]]);
+  return wait ? { ok: false, error: wait } : correctOrderEmail(order, email);
+}

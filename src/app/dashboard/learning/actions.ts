@@ -21,6 +21,7 @@ import { findLesson, getLearnerSnapshot, toPublicQuestions, type PublicQuestion 
 import { readQuizGuard } from '@/lib/data/quiz-guard';
 import { sendCertificate, sendProgress } from '@/lib/email/workflows';
 import { isFinalNext } from '@/lib/utils/final-quiz';
+import { tooMany } from '@/lib/security/rate-limit';
 import { siteConfig } from '@/config/site';
 
 export interface LessonProgress {
@@ -120,6 +121,8 @@ export type OpenedQuiz = { questions: PublicQuestion[] } | { lockedUntil: string
 /** Hands over the questions when someone starts. Until then they are not in the page at all. */
 export async function openQuiz(kind: QuizKind, id: string): Promise<OpenedQuiz> {
   const user = await requireUser();
+  const wait = await tooMany([['quiz', user.id]]);
+  if (wait) return { error: wait };
   const { lockedUntil } = await readQuizGuard(user.id, id);
   if (lockedUntil) return { lockedUntil };
   const quiz = await loadQuiz(kind, id, user.id);
@@ -131,6 +134,8 @@ export async function openQuiz(kind: QuizKind, id: string): Promise<OpenedQuiz> 
 export async function gradeQuiz(kind: QuizKind, id: string, answers: Record<string, string>): Promise<QuizResult> {
   const fail = (error: string): QuizResult => ({ error, passed: false, percent: 0, correct: [] });
   const user = await requireUser();
+  const wait = await tooMany([['quiz', user.id]]);
+  if (wait) return fail(wait);
   const parsed = answersSchema.safeParse(answers);
   const { lockedUntil } = await readQuizGuard(user.id, id);
   if (lockedUntil) return { ...fail('This quiz is locked because you left it twice.'), lockedUntil };

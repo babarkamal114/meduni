@@ -82,7 +82,7 @@ const SECTIONS: LegalSection[] = [
               </tr>
               <tr>
                 <th scope="row">Technical records, such as your IP address</th>
-                <td>To keep the site working and stop spam and misuse.</td>
+                <td>To keep the site working and stop spam and misuse. We count how often things such as signing in are tried from one address, in a scrambled form, for a day at most.</td>
                 <td>Legitimate interests: keeping the site secure</td>
               </tr>
             </tbody>

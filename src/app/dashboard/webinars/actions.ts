@@ -1,5 +1,6 @@
 'use server';
 
+import { tooMany } from '@/lib/security/rate-limit';
 import { getUser } from '@/lib/auth/getUser';
 import {
   getWebinarBySlug,
@@ -141,6 +142,9 @@ export type CreatePaymentIntentActionResult =
   | { error: string };
 
 export async function startMemberPayment(kind: ProductKind, slug: string): Promise<CreatePaymentIntentActionResult> {
+  const user = await getUser();
+  const wait = user && (await tooMany([['payment', user.id]]));
+  if (wait) return { error: `${wait} You have not been charged.` };
   return createMemberPayment(kind === 'course' ? 'course' : 'webinar', slug);
 }
 

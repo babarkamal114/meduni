@@ -8,7 +8,9 @@ export async function requireUser() {
     redirect('/sign-in');
   }
 
-  if (!user.email_verified_at) {
+  // Someone who was signed in before they confirmed their email can stay, and the dashboard asks them to.
+  // Until the sign-in codes migration has been run, there is no telling them from a brand new sign-up.
+  if (!user.email_verified_at && !user.hasGivenCode) {
     redirect('/verify-email');
   }
 

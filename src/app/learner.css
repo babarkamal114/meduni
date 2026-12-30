@@ -15,6 +15,31 @@
   padding: 14px 18px;
   max-width: none !important;
 }
+.app-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 22px;
+  max-width: calc(1280px - 2 * clamp(18px, 3.2vw, 48px));
+  margin: 24px clamp(18px, 3.2vw, 48px) 0;
+  padding: 18px 22px;
+  background: #fff8e8;
+  border: 1px solid #e3c98a;
+}
+.app-confirm > .app-icon {
+  flex: none;
+  color: #8a5a00;
+}
+.app-confirm > div {
+  flex: 1 1 320px;
+}
+.app-confirm h2 {
+  font-size: 1.125rem;
+}
+.app-confirm p {
+  max-width: 74ch;
+  margin-top: 2px;
+}
 .app-notice.is-error {
   border-color: #d9a8a1;
   background: #faeeec;

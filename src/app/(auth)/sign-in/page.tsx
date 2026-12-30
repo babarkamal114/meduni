@@ -20,7 +20,7 @@ const PROBLEMS: Record<string, string> = {
 export default async function SignInPage({ searchParams }: SignInPageProps): Promise<React.ReactElement> {
   const [params, user] = await Promise.all([searchParams, getUser()]);
   const redirect = safeRedirectPath(params.redirect);
-  if (user?.email_verified_at) goTo(redirect ?? '/dashboard');
+  if (user?.email_verified_at || user?.hasGivenCode) goTo(redirect ?? '/dashboard');
 
   return (
     <>

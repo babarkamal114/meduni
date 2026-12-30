@@ -6,6 +6,8 @@ import { z } from 'zod';
 import { sendPasswordChanged } from '@/lib/email/workflows';
 import { createServerClient } from '@/lib/supabase/server';
 import { getUser } from '@/lib/auth/getUser';
+import { checkPassword } from '@/lib/auth/password-step';
+import { tooMany } from '@/lib/security/rate-limit';
 import { newPasswordSchema, personNameSchema } from '@/lib/validations/auth';
 import { updateEmailPreferences as updatePrefsDb } from '@/lib/data/email-preferences';
 
@@ -47,9 +49,13 @@ export async function changePassword(
   const parsed = newPasswordSchema.safeParse(next);
   if (!parsed.success) return { success: false, field: 'next', error: parsed.error.issues[0].message };
 
-  const supabase = await createServerClient();
-  const { error: wrong } = await supabase.auth.signInWithPassword({ email: user.email, password: current });
+  const wait = await tooMany([['changePassword', user.id]]);
+  if (wait) return { success: false, field: 'current', error: wait };
+
+  // Checked on the side, so that this session stays the one that got past the email code.
+  const { error: wrong } = await checkPassword(user.email, current);
   if (wrong) return { success: false, field: 'current', error: 'That is not your current password.' };
+  const supabase = await createServerClient();
   const { error } = await supabase.auth.updateUser({ password: parsed.data });
   if (error) return { success: false, field: 'next', error: error.message };
   after(() => sendPasswordChanged({ id: user.id, email: user.email, name: user.full_name }));

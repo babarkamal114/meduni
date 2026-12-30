@@ -1,5 +1,6 @@
 import { cache } from 'react';
 import { createServerClient } from '@/lib/supabase/server';
+import { readApproval } from '@/lib/auth/approved-session';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 /** Normalize DB role (student | member | admin) to app role (member | admin). Supabase may still use 'student'. */
@@ -8,7 +9,7 @@ function normalizeRole(raw: string | null | undefined): 'member' | 'admin' {
   return r === 'admin' ? 'admin' : 'member';
 }
 
-/** The signed-in person, read once per request. */
+/** The signed-in person, read once per request. Null until they have given the code sent by email. */
 export const getUser = cache(async () => {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     return null;
@@ -24,7 +25,12 @@ export const getUser = cache(async () => {
     return null;
   }
 
-  return await getProfileForAuthUser(supabase, user.id, user.email ?? '');
+  // getUser has just had Supabase check this token, so what it says about the session can be trusted.
+  const { data: held } = await supabase.auth.getSession();
+  const [approval, person] = await Promise.all([readApproval(user.id, held.session?.access_token), getProfileForAuthUser(supabase, user.id, user.email ?? '')]);
+  // The password was right, but nobody has given the code from the email.
+  if (approval === 'no') return null;
+  return { ...person, hasGivenCode: approval === 'yes' };
 });
 
 async function getProfileForAuthUser(

@@ -1,6 +1,7 @@
 import { siteConfig } from '@/config/site';
 import { canPrintName } from '@/lib/certificate/design';
 import { isFinalNext } from '@/lib/utils/final-quiz';
+import { CODE_MINUTES } from '@/lib/auth/password-step';
 import { finishUrl } from '@/lib/auth/finish-link';
 import { getMarketingOptedInUsers } from '@/lib/data/email-preferences';
 import { getCatalogue, lessonCount } from '@/lib/data/catalogue';
@@ -50,6 +51,9 @@ const readPerson = async (id: string): Promise<Reader | null> => (await readPeop
 
 export const sendCode = (user: Reader, code: string): Promise<SendResult> =>
   deliver({ to: user.email, userId: user.id, kind: 'verify-code', email: emails.verifyCodeEmail({ name: user.name, code }), isSecret: true });
+
+export const sendSignInCode = (user: Reader, code: string): Promise<SendResult> =>
+  deliver({ to: user.email, userId: user.id, kind: 'sign-in-code', email: emails.signInCodeEmail({ name: user.name, code, minutes: CODE_MINUTES }), isSecret: true });
 
 export async function sendWelcome(userId: string): Promise<void> {
   const user = await readPerson(userId);
@@ -279,6 +283,7 @@ export async function sendReminders(now = Date.now()): Promise<{ sent: number; f
 /** Email records are only kept long enough to look into a problem. */
 export async function clearOldLogs(): Promise<void> {
   await db().from('email_log').delete().lt('created_at', new Date(Date.now() - 90 * 24 * HOUR).toISOString());
+  await db().from('rate_limits').delete().lt('resets_at', new Date().toISOString());
 }
 
 // Learning

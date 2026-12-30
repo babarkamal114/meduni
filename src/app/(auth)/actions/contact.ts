@@ -1,10 +1,9 @@
 'use server';
 
 import { z } from 'zod';
-import { headers } from 'next/headers';
 import { after } from 'next/server';
-import { mayAsk } from '@/lib/assistant/limits';
 import { sendEnquiry, sendEnquiryReceived } from '@/lib/email/workflows';
+import { tooMany, visitorAddress } from '@/lib/security/rate-limit';
 
 const contactSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100, 'Please use a shorter name'),
@@ -46,8 +45,8 @@ export async function submitContactForm(
       };
     }
 
-    const from = (await headers()).get('x-forwarded-for')?.split(',')[0].trim() ?? 'unknown';
-    if (!mayAsk(`contact:${from}`)) return { success: false, error: 'You are sending messages very quickly. Please wait a minute and try again.' };
+    const wait = await tooMany([['contact', await visitorAddress()]]);
+    if (wait) return { success: false, error: wait };
 
     const { name, email, subject, message } = result.data;
     const { ok: success, error } = await sendEnquiry({ name, email, about: subject, message });

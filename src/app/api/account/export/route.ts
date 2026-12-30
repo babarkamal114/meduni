@@ -1,4 +1,5 @@
 import { getUser } from '@/lib/auth/getUser';
+import { refuseFor, secondsToWait } from '@/lib/security/rate-limit';
 import { createServerClient } from '@/lib/supabase/server';
 
 const TABLES = [
@@ -20,6 +21,8 @@ const TABLES = [
 export async function GET(): Promise<Response> {
   const user = await getUser();
   if (!user) return new Response('Sign in first', { status: 401 });
+  const wait = await secondsToWait('export', user.id);
+  if (wait) return refuseFor(wait);
 
   const supabase = await createServerClient();
   const rows = await Promise.all(

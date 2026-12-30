@@ -1,43 +1,29 @@
 import type { Metadata } from 'next';
 import { ActivityGrid } from '@/components/dashboard/activity-grid';
-import { ActivityList } from '@/components/dashboard/activity-feed';
+import { ActivityHistory } from '@/components/dashboard/activity-history';
 import { EmptyPanel } from '@/components/dashboard/empty-panel';
 import { PageHead } from '@/components/dashboard/page-head';
-import { LinkButton } from '@/components/marketing/link-button';
 import { requireUser } from '@/lib/auth/requireUser';
-import { ACTIVITY_PAGE_SIZE, getRecentActivity, type RecentActivityItem } from '@/lib/data/dashboard';
+import { ACTIVITY_FILTERS, getActivity, type ActivityFilter } from '@/lib/data/activity';
 import { getLearnerSnapshot } from '@/lib/data/learner';
+import { studySummary } from '@/lib/utils/study';
 
 export const metadata: Metadata = { title: 'Activity' };
 
 interface ActivityPageProps {
-  searchParams: Promise<{ page?: string }>;
-}
-
-function byDay(items: RecentActivityItem[]): [string, RecentActivityItem[]][] {
-  const days = new Map<string, RecentActivityItem[]>();
-  items.forEach((item) => {
-    const day = new Date(item.at).toLocaleDateString('en-GB', { timeZone: 'Europe/London', weekday: 'long', day: 'numeric', month: 'long' });
-    days.set(day, [...(days.get(day) ?? []), item]);
-  });
-  return [...days];
+  searchParams: Promise<{ show?: string }>;
 }
 
 export default async function DashboardActivityPage({ searchParams }: ActivityPageProps): Promise<React.ReactElement> {
-  const [user, params] = await Promise.all([requireUser(), searchParams]);
-  const page = Math.max(0, parseInt(params.page ?? '0', 10) || 0);
-  // Ask for one extra to know whether there is another page.
-  const [{ activity }, found] = await Promise.all([
-    getLearnerSnapshot(user.id),
-    getRecentActivity(user.id, ACTIVITY_PAGE_SIZE + 1, page * ACTIVITY_PAGE_SIZE),
-  ]);
-  const items = found.slice(0, ACTIVITY_PAGE_SIZE);
-  const pageHref = (to: number): string => (to === 0 ? '/dashboard/activity' : `/dashboard/activity?page=${to}`);
+  const [user, { show }] = await Promise.all([requireUser(), searchParams]);
+  const filter: ActivityFilter = ACTIVITY_FILTERS.find((item) => item === show) ?? 'all';
+  const [data, first] = await Promise.all([getLearnerSnapshot(user.id), getActivity(user.id, { filter })]);
+  const study = studySummary(data.activity);
 
   return (
     <div className="app-page">
-      <PageHead title="Activity" text="Everything you have finished, booked and been marked on." />
-      {items.length === 0 && page === 0 ? (
+      <PageHead title="Activity" text="What you have finished, how you scored and what you have booked." />
+      {data.tally.all === 0 ? (
         <EmptyPanel
           icon="case"
           title="Nothing here yet"
@@ -47,21 +33,25 @@ export default async function DashboardActivityPage({ searchParams }: ActivityPa
         />
       ) : (
         <div className="app-history">
-          <ActivityGrid times={activity} />
-          <div>
-            {byDay(items).map(([day, entries]) => (
-              <section key={day}>
-                <h2>{day}</h2>
-                <ActivityList items={entries} />
-              </section>
-            ))}
-            {page > 0 || found.length > ACTIVITY_PAGE_SIZE ? (
-              <nav className="mu-actions" aria-label="Activity pages">
-                {page > 0 ? <LinkButton href={pageHref(page - 1)} label="Newer" variant="secondary" size="md" /> : null}
-                {found.length > ACTIVITY_PAGE_SIZE ? <LinkButton href={pageHref(page + 1)} label="Older" variant="secondary" size="md" /> : null}
-              </nav>
-            ) : null}
-          </div>
+          <aside>
+            <h2>Your last 12 weeks</h2>
+            <ActivityGrid study={study} />
+            <dl className="app-facts">
+              <div>
+                <dt>Finished this week</dt>
+                <dd>{study.thisWeek}</dd>
+              </div>
+              <div>
+                <dt>Days in a row</dt>
+                <dd>{study.run}</dd>
+              </div>
+              <div>
+                <dt>Quiz average</dt>
+                <dd>{data.quizAverage === null ? 'None yet' : `${data.quizAverage}%`}</dd>
+              </div>
+            </dl>
+          </aside>
+          <ActivityHistory key={`${filter}-${first.items[0]?.key ?? ''}`} filter={filter} first={first} total={data.tally[filter]} />
         </div>
       )}
     </div>

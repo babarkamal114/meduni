@@ -53,10 +53,6 @@ export function ModuleList({ modules }: { modules: AdminModule[] }): React.React
                   <dt>Started</dt>
                   <dd>{module.started.toLocaleString('en-GB')}</dd>
                 </div>
-                <div>
-                  <dt>Certified</dt>
-                  <dd>{module.certified.toLocaleString('en-GB')}</dd>
-                </div>
               </dl>
               <ItemMenu
                 kind="module"

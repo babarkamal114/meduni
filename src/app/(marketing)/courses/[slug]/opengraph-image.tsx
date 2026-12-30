@@ -7,5 +7,6 @@ export const alt = 'MedUni';
 
 export default async function Image({ params }: { params: Promise<{ slug: string }> }): Promise<Response> {
   const { slug } = await params;
-  return shareImage((await getCatalogueCourse(slug))?.title ?? 'Clinical courses', 'Free course for medical students');
+  const course = await getCatalogueCourse(slug);
+  return shareImage(course?.title ?? 'Clinical courses', course?.pence ? 'Online course for medical students' : 'Free course for medical students');
 }

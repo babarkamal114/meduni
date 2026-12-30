@@ -9,6 +9,7 @@ const PLATES: Record<SpecimenId, string> = {
   heart: '/images/plates/heart.svg',
   ear: '/images/plates/inner-ear.svg',
   lungs: '/images/plates/lungs.svg',
+  eye: '/images/plates/eye.svg',
 };
 
 interface SpecimenProps {

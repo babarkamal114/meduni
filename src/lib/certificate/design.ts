@@ -119,8 +119,8 @@ export function designCertificate(data: CertificateData, shareUrl?: string): Cer
     add(row, name.size, 300, INK.ink);
   });
   y += 34;
-  add(data.quizzes ? 'has finished every lesson and passed every quiz in' : 'has finished every lesson in', 13, 300, INK.soft);
-  const title = fit(printable(data.moduleTitle) || 'a MedUni module', 500, width, [[24, 1], [22, 2], [17, 3], [13, 4]]);
+  add(data.kind === 'course' ? 'has finished every module and passed the final quiz in' : data.quizzes ? 'has finished every lesson and passed every quiz in' : 'has finished every lesson in', 13, 300, INK.soft);
+  const title = fit(printable(data.title) || `a MedUni ${data.kind}`, 500, width, [[24, 1], [22, 2], [17, 3], [13, 4]]);
   y += title.size + 10;
   title.rows.forEach((row, index) => {
     if (index) y += title.size * 1.25;

@@ -9,9 +9,11 @@ import {
   setWebinarRegistrationZoomDetails,
 } from '@/lib/data/webinars';
 import {
-  createWebinarPaymentIntent,
+  createMemberPayment,
   grantAccessAfterPaymentFromIntent,
 } from '@/lib/stripe/server';
+import { openFiles } from '@/lib/storage/files';
+import type { ProductKind } from '@/lib/orders/paths';
 import { ZoomApiError, createZoomRegistrant, toZoomDurationMinutes } from '@/lib/integrations/zoom';
 
 export type JoinWebinarResult = { url: string } | { error: string };
@@ -34,6 +36,8 @@ function isWithinJoinWindow(scheduledAt: string | null, duration: string): boole
   const end = start + (toZoomDurationMinutes(duration) + 30) * 60 * 1000;
   return now >= windowStart && now <= end;
 }
+
+const CONFIRM_FIRST = 'Confirm your email first. Open your dashboard and we will show you how.';
 
 export async function getPurchasedWebinarSlugs(): Promise<string[]> {
   const user = await getUser();
@@ -68,6 +72,7 @@ export async function getJoinWebinarUrl(webinarSlug: string): Promise<JoinWebina
   if (webinar.status === 'recorded') return { error: 'Webinar has ended. Watch the replay.' };
   const hasAccess = await hasAccessToSlug(webinarSlug);
   if (!hasAccess) return { error: 'You need a ticket to join this webinar.' };
+  if (!(await getUser())?.email_verified_at) return { error: CONFIRM_FIRST };
   if (!isWithinJoinWindow(webinar.scheduledAt, webinar.duration))
     return { error: 'Join link is available 15 minutes before start time.' };
 
@@ -124,20 +129,19 @@ export async function getReplayUrl(webinarSlug: string): Promise<ReplayUrlResult
   if (!webinar) return { error: 'Webinar not found' };
   const hasAccess = await hasAccessToSlug(webinarSlug);
   if (!hasAccess) return { error: 'You need a ticket to watch this replay.' };
+  if (!(await getUser())?.email_verified_at) return { error: CONFIRM_FIRST };
   if (!webinar.hasReplay) return { error: 'Replay is not available yet.' };
   const url = webinar.replayUrl?.trim();
   if (!url) return { error: 'Replay is not available yet.' };
-  return { url };
+  return { url: openFiles(url) };
 }
 
 export type CreatePaymentIntentActionResult =
   | { clientSecret: string }
   | { error: string };
 
-export async function createWebinarPaymentIntentAction(
-  slug: string
-): Promise<CreatePaymentIntentActionResult> {
-  return createWebinarPaymentIntent(slug);
+export async function startMemberPayment(kind: ProductKind, slug: string): Promise<CreatePaymentIntentActionResult> {
+  return createMemberPayment(kind === 'course' ? 'course' : 'webinar', slug);
 }
 
 export type GrantAccessResult =

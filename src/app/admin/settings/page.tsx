@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { FileStorage } from '@/components/admin/file-storage';
 import { PricingForm } from '@/components/admin/pricing-form';
 import { UnblockForm } from '@/components/admin/unblock-form';
 import { AppIcon } from '@/components/dashboard/app-icon';
@@ -6,13 +7,15 @@ import { PageHead } from '@/components/dashboard/page-head';
 import { listServices } from '@/lib/admin/services';
 import { countBlockedEmails } from '@/lib/auth/blocked-emails';
 import { requireAdmin } from '@/lib/auth/requireAdmin';
+import { countOldFiles } from '@/lib/storage/move';
+import { hasR2 } from '@/lib/storage/r2';
 import { getPricingConfig } from '@/lib/data/settings';
 
 export const metadata: Metadata = { title: 'Settings' };
 
 export default async function AdminSettingsPage(): Promise<React.ReactElement> {
   await requireAdmin();
-  const [pricing, blocked] = await Promise.all([getPricingConfig(), countBlockedEmails()]);
+  const [pricing, blocked, oldFiles] = await Promise.all([getPricingConfig(), countBlockedEmails(), countOldFiles().catch(() => 0)]);
   return (
     <div className="app-page">
       <PageHead title="Settings" />
@@ -30,6 +33,13 @@ export default async function AdminSettingsPage(): Promise<React.ReactElement> {
             <p>{blocked === 0 ? 'None. You can block emails when you delete accounts.' : `${blocked} ${blocked === 1 ? 'email' : 'emails'} cannot sign up again.`}</p>
           </div>
           {blocked ? <UnblockForm /> : <span />}
+        </section>
+        <section>
+          <div>
+            <h2>File storage</h2>
+            <p>{hasR2() ? 'New pictures, videos and PDFs go to Cloudflare. Videos and PDFs only open for people who may see them.' : 'Pictures, videos and PDFs can be kept on Cloudflare, which allows videos up to 5 GB.'}</p>
+          </div>
+          <FileStorage isReady={hasR2()} oldFiles={oldFiles} />
         </section>
         <section>
           <div>

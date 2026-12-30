@@ -7,20 +7,6 @@ import { getDraftIds, isHidden } from '@/lib/data/drafts';
 
 export type LearningCardType = 'Module' | 'Case Study';
 
-export interface LearningCardItem {
-  id: string;
-  type: LearningCardType;
-  title: string;
-  description: string;
-  meta: string;
-  progress: number;
-  progressLabel: string;
-  cta: 'Continue' | 'Start';
-  ctaVariant?: 'primary' | 'secondary';
-  href: string;
-  certified?: boolean;
-}
-
 export interface LessonItem {
   id: string;
   title: string;
@@ -145,7 +131,8 @@ export async function getModules(): Promise<{ id: string; slug: string; title: s
   const { data: modules, error: modError } = await supabase
     .from('learning_modules')
     .select('id, slug, title, description, sort_order')
-    .order('sort_order', { ascending: true });
+    .order('sort_order', { ascending: true })
+    .order('created_at');
 
   if (modError || !modules?.length) return [];
   const drafts = await getDraftIds();
@@ -194,7 +181,8 @@ export async function getModuleBySlug(slug: string, userId?: string | null): Pro
     .from('learning_lessons')
     .select('*')
     .eq('module_id', (mod as LearningModulesRow).id)
-    .order('sort_order', { ascending: true });
+    .order('sort_order', { ascending: true })
+    .order('created_at');
 
   if (lessError) return null;
 
@@ -275,7 +263,8 @@ export async function getCaseStudies(): Promise<{ id: string; slug: string; titl
   const { data, error } = await supabase
     .from('learning_case_studies')
     .select('id, slug, title, description')
-    .order('sort_order', { ascending: true });
+    .order('sort_order', { ascending: true })
+    .order('created_at');
 
   if (error || !data) return [];
   const drafts = await getDraftIds();
@@ -382,7 +371,8 @@ export async function getContentItems(): Promise<(ContentItem | ContentQuizItem)
   const { data, error } = await supabase
     .from('learning_content_items')
     .select('*')
-    .order('sort_order', { ascending: true });
+    .order('sort_order', { ascending: true })
+    .order('created_at');
 
   if (error || !data) return [];
   const drafts = await getDraftIds();
@@ -426,55 +416,6 @@ function contentRowToItem(row: LearningContentItemsRow): ContentItem | ContentQu
     return { ...base, type: 'quiz', questions };
   }
   return base;
-}
-
-export async function getLearningCards(userId?: string | null): Promise<LearningCardItem[]> {
-  const [modules, caseStudies, certifications] = await Promise.all([
-    getModules(),
-    getCaseStudies(),
-    userId ? getUserCertifications(userId) : Promise.resolve([]),
-  ]);
-  const certifiedSet = new Set(certifications.map((c) => c.module_id));
-
-  const cards: LearningCardItem[] = [];
-
-  for (const mod of modules) {
-    const full = await getModuleBySlug(mod.slug, userId);
-    if (!full) continue;
-    const completedCount = full.lessons.filter((l) => l.completed).length;
-    const total = full.lessons.length;
-    const progress = total > 0 ? Math.round((completedCount / total) * 100) : 0;
-    cards.push({
-      id: full.id,
-      type: 'Module',
-      title: full.title,
-      description: full.description,
-      meta: `${completedCount}/${total} lessons`,
-      progress,
-      progressLabel: total > 0 ? `${progress}% complete` : 'Not started',
-      cta: progress > 0 ? 'Continue' : 'Start',
-      ctaVariant: 'secondary',
-      href: `/dashboard/learning/module/${full.slug}`,
-      certified: certifiedSet.has(full.id),
-    });
-  }
-
-  for (const cs of caseStudies) {
-    cards.push({
-      id: cs.id,
-      type: 'Case Study',
-      title: cs.title,
-      description: cs.description,
-      meta: 'New',
-      progress: 0,
-      progressLabel: 'Not started',
-      cta: 'Start',
-      ctaVariant: 'primary',
-      href: `/dashboard/learning/case-study/${cs.id}`,
-    });
-  }
-
-  return cards.sort((a, b) => (a.type === 'Module' ? -1 : 1) - (b.type === 'Module' ? -1 : 1));
 }
 
 export async function getWeeklyMaterials(): Promise<(ContentItem | ContentQuizItem)[]> {
@@ -576,174 +517,99 @@ export async function recordQuizAttempt(
   return { error: typeof msg === 'string' ? msg : null };
 }
 
-export async function checkAndGrantModuleCertification(userId: string, moduleId: string): Promise<{ error: string | null }> {
-  const supabase = createAdminClient();
-  const { data: lessons } = await supabase
-    .from('learning_lessons')
-    .select('id, lesson_type')
-    .eq('module_id', moduleId);
-  const drafts = await getDraftIds();
-  const steps = ((lessons ?? []) as { id: string; lesson_type: string }[]).filter((lesson) => !drafts.has(lesson.id));
-  if (steps.length === 0) return { error: null };
-
-  const completed = await getCompletedLessonIds(userId);
-  const quizStepIds = steps.filter((s) => s.lesson_type === 'quiz').map((s) => s.id);
-  const allQuizPassedSync = await Promise.all(
-    quizStepIds.map(async (lid) => {
-      const { data: attempts } = await supabase
-        .from('user_quiz_attempts')
-        .select('passed')
-        .eq('user_id', userId)
-        .eq('lesson_id', lid);
-      return (attempts ?? []).some((a: { passed: boolean }) => a.passed);
-    })
-  ).then((arr) => arr.every(Boolean));
-
-  const allStepsComplete = steps.every((s) => completed.has(s.id));
-  if (!allStepsComplete) return { error: null };
-  if (quizStepIds.length > 0 && !allQuizPassedSync) return { error: null };
-
-  const { error } = await (supabase as any).from('user_module_certifications').upsert(
-    { user_id: userId, module_id: moduleId, certified_at: new Date().toISOString() },
-    { onConflict: 'user_id,module_id', ignoreDuplicates: true }
-  );
-  return { error: error?.message ?? null };
-}
-
-export async function getUserCertifications(userId: string): Promise<{ module_id: string; certified_at: string }[]> {
-  const supabase = createAdminClient();
-  const { data } = await supabase
-    .from('user_module_certifications')
-    .select('module_id, certified_at')
-    .eq('user_id', userId);
-  return (data ?? []) as { module_id: string; certified_at: string }[];
-}
-
-export interface CertificationWithDetails {
-  module_id: string;
-  module_slug: string;
-  module_title: string;
-  certified_at: string;
-}
-
-export async function getCertificationsWithDetails(userId: string): Promise<CertificationWithDetails[]> {
-  const certs = await getUserCertifications(userId);
-  if (certs.length === 0) return [];
-  const supabase = createAdminClient();
-  const results: CertificationWithDetails[] = [];
-  for (const c of certs) {
-    const { data: mod } = await supabase
-      .from('learning_modules')
-      .select('id, slug, title')
-      .eq('id', c.module_id)
-      .single();
-    if (mod) {
-      const row = mod as { id: string; slug: string; title: string };
-      results.push({
-        module_id: row.id,
-        module_slug: row.slug,
-        module_title: row.title,
-        certified_at: c.certified_at,
-      });
-    }
-  }
-  return results;
-}
-
 export interface CertificateData {
+  /** Certificates are for whole courses. Older ones were for a single module, and still count. */
+  kind: 'course' | 'module';
   userName: string;
   /** False when the learner has not given a name, so the certificate cannot be printed yet. */
   hasName: boolean;
-  moduleTitle: string;
-  moduleSlug: string;
+  title: string;
+  /** What its pages use in their address: the course's slug, or the module's ID. */
+  ref: string;
   certifiedAt: string;
-  /** Lessons this person finished in the module, quizzes included. */
+  /** Lessons this person finished in it, quizzes included. */
   lessons: number;
   quizzes: number;
   number: string;
 }
 
-/** The same person and module always give the same number, so it can be checked against the public page. */
-export function certificateNumber(userId: string, moduleId: string): string {
-  const code = createHash('sha256').update(`${userId}:${moduleId}`).digest('hex').slice(0, 8).toUpperCase();
+/** The same person and course always give the same number, so it can be checked against the public page. */
+export function certificateNumber(userId: string, subjectId: string): string {
+  const code = createHash('sha256').update(`${userId}:${subjectId}`).digest('hex').slice(0, 8).toUpperCase();
   return `MU-${code.slice(0, 4)}-${code.slice(4)}`;
 }
 
-async function readCertificate(userId: string, moduleId: string, certifiedAt: string): Promise<CertificateData | null> {
+const CERTIFICATES = {
+  course: { table: 'course_certificates', column: 'course_id', parents: 'learning_courses' },
+  module: { table: 'user_module_certifications', column: 'module_id', parents: 'learning_modules' },
+} as const;
+type CertificateKind = keyof typeof CERTIFICATES;
+
+async function readCertificate(kind: CertificateKind, userId: string, subjectId: string, certifiedAt: string): Promise<CertificateData | null> {
   const db = createAdminClient() as any;
-  const [parent, profile, lessons] = await Promise.all([
-    db.from('learning_modules').select('slug, title').eq('id', moduleId).maybeSingle(),
+  const [parent, profile, modules] = await Promise.all([
+    db.from(CERTIFICATES[kind].parents).select('slug, title').eq('id', subjectId).maybeSingle(),
     db.from('profiles').select('full_name').eq('id', userId).maybeSingle(),
-    db.from('learning_lessons').select('id, lesson_type').eq('module_id', moduleId),
+    kind === 'course' ? db.from('learning_modules').select('id').eq('course_id', subjectId) : { data: [{ id: subjectId }] },
   ]);
   if (!parent.data) return null;
-  const all = (lessons.data ?? []) as { id: string; lesson_type: string | null }[];
-  const { data: done } = await db
-    .from('user_lesson_completions')
-    .select('lesson_id')
-    .eq('user_id', userId)
-    .in('lesson_id', all.map((lesson) => lesson.id));
-  const finished = new Set(((done ?? []) as { lesson_id: string }[]).map((row) => row.lesson_id));
+  const { data: lessons } = await db.from('learning_lessons').select('id, lesson_type').in('module_id', ((modules.data ?? []) as { id: string }[]).map((row) => row.id));
+  const all = (lessons ?? []) as { id: string; lesson_type: string | null }[];
+  const finished = await getCompletedLessonIds(userId);
   const own = all.filter((lesson) => finished.has(lesson.id));
   const name = (profile.data?.full_name as string | null)?.trim();
   return {
+    kind,
     userName: name || 'Your name',
     hasName: Boolean(name),
-    moduleTitle: parent.data.title,
-    moduleSlug: parent.data.slug,
+    title: parent.data.title,
+    ref: kind === 'course' ? parent.data.slug : subjectId,
     certifiedAt,
     lessons: own.length,
     quizzes: own.filter((lesson) => lesson.lesson_type === 'quiz').length,
-    number: certificateNumber(userId, moduleId),
+    number: certificateNumber(userId, subjectId),
   };
 }
 
-export async function getCertificateData(userId: string, moduleIdOrSlug: string): Promise<CertificateData | null> {
+/** Finds this person's certificate from a course or module address. Courses are looked at first. */
+async function findCertificate(userId: string, ref: string): Promise<{ kind: CertificateKind; subjectId: string; certifiedAt: string; token: string | null } | null> {
   const db = createAdminClient() as any;
-  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(moduleIdOrSlug);
-  const { data: parent } = await db.from('learning_modules').select('id').eq(isUuid ? 'id' : 'slug', moduleIdOrSlug).maybeSingle();
-  if (!parent) return null;
-  const { data } = await db.from('user_module_certifications').select('certified_at').eq('user_id', userId).eq('module_id', parent.id).maybeSingle();
-  return data && readCertificate(userId, parent.id, data.certified_at);
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ref);
+  for (const kind of ['course', 'module'] as const) {
+    const { table, column, parents } = CERTIFICATES[kind];
+    const { data: parent } = await db.from(parents).select('id').eq(isUuid ? 'id' : 'slug', ref).maybeSingle();
+    if (!parent) continue;
+    const { data } = await db.from(table).select('certified_at, share_token').eq('user_id', userId).eq(column, parent.id).maybeSingle();
+    if (data) return { kind, subjectId: parent.id, certifiedAt: data.certified_at, token: data.share_token };
+  }
+  return null;
+}
+
+export async function getCertificateData(userId: string, ref: string): Promise<CertificateData | null> {
+  const found = await findCertificate(userId, ref);
+  return found && readCertificate(found.kind, userId, found.subjectId, found.certifiedAt);
 }
 
 /** Public certificate by its share link. No sign-in needed. */
 export const getCertificateByShareToken = cache(async (token: string): Promise<CertificateData | null> => {
   if (!token?.trim()) return null;
-  const { data } = await (createAdminClient() as any)
-    .from('user_module_certifications')
-    .select('user_id, module_id, certified_at')
-    .eq('share_token', token.trim())
-    .maybeSingle();
-  return data && readCertificate(data.user_id, data.module_id, data.certified_at);
+  for (const kind of ['course', 'module'] as const) {
+    const { table, column } = CERTIFICATES[kind];
+    const { data } = await (createAdminClient() as any).from(table).select(`user_id, ${column}, certified_at`).eq('share_token', token.trim()).maybeSingle();
+    if (data) return readCertificate(kind, data.user_id, data[column], data.certified_at);
+  }
+  return null;
 });
 
-/** Ensure a share token exists for this certification; returns the token. */
-export async function ensureCertificateShareToken(userId: string, moduleIdOrSlug: string): Promise<{ token: string; error: string | null }> {
-  const supabase = createAdminClient();
-  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(moduleIdOrSlug);
-  const moduleQuery = isUuid
-    ? supabase.from('learning_modules').select('id').eq('id', moduleIdOrSlug).single()
-    : supabase.from('learning_modules').select('id').eq('slug', moduleIdOrSlug).single();
-  const { data: mod, error: modError } = await moduleQuery;
-  if (modError || !mod) return { token: '', error: 'Module not found' };
-  const moduleId = (mod as { id: string }).id;
-  const { data: existing } = await supabase
-    .from('user_module_certifications')
-    .select('share_token')
-    .eq('user_id', userId)
-    .eq('module_id', moduleId)
-    .single();
-  const existingToken = (existing as { share_token: string | null } | null)?.share_token;
-  if (existingToken) return { token: existingToken, error: null };
+/** Makes a share token for a certificate if it has none, and returns it. */
+export async function ensureCertificateShareToken(userId: string, ref: string): Promise<{ token: string; error: string | null }> {
+  const found = await findCertificate(userId, ref);
+  if (!found) return { token: '', error: 'Certificate not found' };
+  if (found.token) return { token: found.token, error: null };
+  const { table, column } = CERTIFICATES[found.kind];
   const token = randomBytes(16).toString('base64url');
-  const { error: updateError } = await (supabase as any)
-    .from('user_module_certifications')
-    .update({ share_token: token })
-    .eq('user_id', userId)
-    .eq('module_id', moduleId);
-  if (updateError) return { token: '', error: updateError.message };
-  return { token, error: null };
+  const { error } = await (createAdminClient() as any).from(table).update({ share_token: token }).eq('user_id', userId).eq(column, found.subjectId);
+  return error ? { token: '', error: error.message } : { token, error: null };
 }
 
 export async function getModulePassThreshold(moduleId: string): Promise<number> {

@@ -1,12 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { BuyCourse } from '@/components/dashboard/buy-course';
 import { LinkButton } from '@/components/marketing/link-button';
 import { MoreToRead } from '@/components/marketing/more-to-read';
 import { Syllabus } from '@/components/marketing/syllabus';
 import { JsonLd } from '@/components/seo/json-ld';
 import { getUser } from '@/lib/auth/getUser';
-import { coursePath, entryHref, getCatalogue, getCatalogueCourse } from '@/lib/data/catalogue';
+import { coursePath, entryHref, getCatalogue, getCatalogueCourse, lessonCount } from '@/lib/data/catalogue';
+import { enrolmentsOf } from '@/lib/data/enrolments';
+import { checkoutPath, priceLabel, signInTo } from '@/lib/orders/paths';
 import { generateMetadata as genMetadata } from '@/lib/seo/metadata';
 import { breadcrumbs, courseSchema, describeCourse } from '@/lib/seo/schema';
 
@@ -18,14 +21,27 @@ export async function generateMetadata({ params }: CoursePageProps): Promise<Met
   const { slug } = await params;
   const course = await getCatalogueCourse(slug);
   if (!course) return { title: 'Course not found', robots: { index: false } };
-  return genMetadata({ title: `${course.title}: free course for medical students`, description: describeCourse(course), url: `/courses/${slug}`, hasOwnImage: true });
+  return genMetadata({ title: `${course.title}: ${course.pence ? '' : 'free '}course for medical students`, description: describeCourse(course), url: `/courses/${slug}`, hasOwnImage: true });
 }
 
 export default async function CoursePage({ params }: CoursePageProps): Promise<React.ReactElement> {
   const { slug } = await params;
   const [course, { courses }, user] = await Promise.all([getCatalogueCourse(slug), getCatalogue(), getUser()]);
   if (!course) notFound();
-  const start = <LinkButton href={entryHref(coursePath(slug), Boolean(user))} label={user ? 'Open this course' : 'Sign up to start'} />;
+  const isOwned = !course.pence || (user ? (await enrolmentsOf(user.id)).some((entry) => entry.course_id === course.id) : false);
+  const lessons = lessonCount(course.modules.flatMap((module) => module.lessons));
+  const start = isOwned ? (
+    <LinkButton href={entryHref(coursePath(slug), Boolean(user))} label={user ? 'Open this course' : 'Sign up to start'} />
+  ) : user ? (
+    <BuyCourse slug={slug} title={course.title} pence={course.pence} facts={[lessons, ...(course.hasCertificate ? ['A certificate when you pass the final quiz'] : []), 'Pay once, with no subscription']} />
+  ) : (
+    <>
+      <LinkButton href={checkoutPath('course', slug)} label="Buy this course" />
+      <p className="mu-ticket-note">
+        You do not need an account first. Have one? <Link href={signInTo(`/courses/${slug}`)}>Sign in</Link>
+      </p>
+    </>
+  );
   const others = courses.filter((item) => item.id !== course.id).slice(0, 2);
   return (
     <>
@@ -42,7 +58,7 @@ export default async function CoursePage({ params }: CoursePageProps): Promise<R
             <Syllabus course={course} isOpen />
           </div>
           <aside className="mu-ticket">
-            <p className="mu-ticket-price">Free</p>
+            <p className="mu-ticket-price">{priceLabel(course.pence)}</p>
             <dl>
               <dt>{course.modules.length === 1 ? 'Module' : 'Modules'}</dt>
               <dd>{course.modules.length}</dd>
@@ -50,8 +66,12 @@ export default async function CoursePage({ params }: CoursePageProps): Promise<R
               <dd>{course.lessons - course.quizzes}</dd>
               <dt>Quizzes</dt>
               <dd>{course.quizzes}</dd>
-              <dt>Certificate</dt>
-              <dd>One for each module you finish</dd>
+              {course.hasCertificate ? (
+                <>
+                  <dt>Certificate</dt>
+                  <dd>When you pass the final quiz</dd>
+                </>
+              ) : null}
             </dl>
             <div className="mu-ticket-actions">{start}</div>
           </aside>

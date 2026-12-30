@@ -1,7 +1,7 @@
 interface PageIntroProps {
   title: string;
   lead: string;
-  plate?: 'heart' | 'inner-ear' | 'lungs';
+  plate?: 'heart' | 'eye' | 'inner-ear' | 'lungs';
   children?: React.ReactNode;
 }
 

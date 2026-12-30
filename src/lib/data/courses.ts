@@ -12,11 +12,13 @@ export interface CourseRow {
   cover_url: string | null;
   lock_mode: LockMode;
   sort_order: number;
+  /** 0 is free. Missing until the paid courses migration has been run. */
+  price_pence?: number;
 }
 
 /** Null until the courses migration has been run on this database. */
 export const readCourses = cache(async (): Promise<CourseRow[] | null> => {
-  const { data, error } = await (createAdminClient() as any).from('learning_courses').select('*').order('sort_order').order('title');
+  const { data, error } = await (createAdminClient() as any).from('learning_courses').select('*').order('sort_order').order('created_at').order('title');
   if (!error) return data as CourseRow[];
   // 42P01 and PGRST205 both mean the table is not there yet.
   if (error.code === '42P01' || error.code === 'PGRST205') return null;

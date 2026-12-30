@@ -21,7 +21,7 @@ export default async function DashboardWebinarDetailPage({ params }: PageProps):
   const { webinars } = await getLearnerSnapshot(user.id);
   // Drafts are left out of the list, but an admin can still open one to preview it.
   const draft = webinars.some((item) => item.slug === slug) ? null : await getWebinarBySlug(slug);
-  const webinar = webinars.find((item) => item.slug === slug) ?? (draft && { ...withoutPrivateLinks(draft), orderId: null });
+  const webinar = webinars.find((item) => item.slug === slug) ?? (draft && { ...withoutPrivateLinks(draft), orderId: null, invoiceId: null });
   if (!webinar) notFound();
   return (
     <div className="app-page">

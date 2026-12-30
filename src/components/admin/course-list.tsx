@@ -2,8 +2,10 @@
 
 import Link from 'next/link';
 import { SliceMeter } from '@/components/dashboard/slice-meter';
-import { courseWarning } from '@/lib/admin/warnings';
+import { duplicateTree } from '@/app/admin/learning/actions';
+import { courseWarning, insideCourse } from '@/lib/admin/warnings';
 import type { AdminCourse } from '@/lib/data/admin';
+import { priceLabel } from '@/lib/orders/paths';
 import { ItemMenu } from './item-menu';
 import { Issues } from './module-list';
 import { SortList } from './sort-list';
@@ -31,11 +33,19 @@ export function CourseList({ courses }: { courses: AdminCourse[] }): React.React
                 </h2>
                 <p>
                   {course.modules.length} {course.modules.length === 1 ? 'module' : 'modules'}, {course.lessons} {course.lessons === 1 ? 'lesson' : 'lessons'}
-                  {course.drafts ? `, ${course.drafts} in drafts` : ''}. {LOCKS[course.lockMode]}.
+                  {course.drafts ? `, ${course.drafts} in drafts` : ''}. {course.pence ? priceLabel(course.pence) : 'Free'}. {LOCKS[course.lockMode]}.
                 </p>
                 <Issues issues={course.issues} />
               </div>
               <dl>
+                {course.pence || course.sold ? (
+                  <div>
+                    <dt>Sold</dt>
+                    <dd>
+                      <Link href={`${href}/learners`}>{course.sold.toLocaleString('en-GB')}</Link>
+                    </dd>
+                  </div>
+                ) : null}
                 <div>
                   <dt>Started</dt>
                   <dd>{course.started.toLocaleString('en-GB')}</dd>
@@ -43,6 +53,10 @@ export function CourseList({ courses }: { courses: AdminCourse[] }): React.React
                 <div>
                   <dt>Finished</dt>
                   <dd>{course.finished.toLocaleString('en-GB')}</dd>
+                </div>
+                <div>
+                  <dt>Certified</dt>
+                  <dd>{course.certified.toLocaleString('en-GB')}</dd>
                 </div>
               </dl>
               <ItemMenu
@@ -52,6 +66,10 @@ export function CourseList({ courses }: { courses: AdminCourse[] }): React.React
                 isDraft={course.isDraft}
                 viewHref={`/dashboard/learning/course/${course.slug}`}
                 consequence={courseWarning(course)}
+                deleteInside={insideCourse(course)}
+                draftsInside={course.drafts}
+                duplicate={() => duplicateTree('course', course.id)}
+                duplicatedHref={(copy) => `/admin/courses/${copy}`}
                 extra={[{ label: 'Edit', href }]}
               />
             </>

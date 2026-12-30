@@ -1,13 +1,16 @@
 'use server';
 
 import { z } from 'zod';
-import { sendEmail } from '@/lib/email/resend';
+import { headers } from 'next/headers';
+import { after } from 'next/server';
+import { mayAsk } from '@/lib/assistant/limits';
+import { sendEnquiry, sendEnquiryReceived } from '@/lib/email/workflows';
 
 const contactSchema = z.object({
-  name: z.string().min(2, 'Name must be at least 2 characters'),
+  name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100, 'Please use a shorter name'),
   email: z.string().email('Please enter a valid email address'),
-  subject: z.string().min(3, 'Subject must be at least 3 characters'),
-  message: z.string().min(10, 'Message must be at least 10 characters'),
+  subject: z.string().min(3, 'Subject must be at least 3 characters').max(100),
+  message: z.string().trim().min(10, 'Message must be at least 10 characters').max(5000, 'Please keep it under 5,000 characters'),
 });
 
 export async function submitContactForm(
@@ -43,20 +46,11 @@ export async function submitContactForm(
       };
     }
 
-    const contactEmail = process.env.CONTACT_EMAIL || 'info@meduni.co.uk';
+    const from = (await headers()).get('x-forwarded-for')?.split(',')[0].trim() ?? 'unknown';
+    if (!mayAsk(`contact:${from}`)) return { success: false, error: 'You are sending messages very quickly. Please wait a minute and try again.' };
 
-    const { success, error } = await sendEmail({
-      to: contactEmail,
-      subject: `Contact Form: ${result.data.subject}`,
-      html: `
-        <h2>New Contact Form Submission</h2>
-        <p><strong>Name:</strong> ${result.data.name}</p>
-        <p><strong>Email:</strong> ${result.data.email}</p>
-        <p><strong>Subject:</strong> ${result.data.subject}</p>
-        <hr />
-        <p>${result.data.message.replace(/\n/g, '<br />')}</p>
-      `,
-    });
+    const { name, email, subject, message } = result.data;
+    const { ok: success, error } = await sendEnquiry({ name, email, about: subject, message });
 
     if (!success) {
       console.error('Contact form email error:', error);
@@ -66,6 +60,7 @@ export async function submitContactForm(
       };
     }
 
+    after(() => sendEnquiryReceived(email));
     return {
       success: true,
       message: 'Thank you for contacting us! We will get back to you soon.',

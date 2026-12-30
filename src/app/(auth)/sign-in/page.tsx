@@ -13,7 +13,7 @@ interface SignInPageProps {
 
 const PROBLEMS: Record<string, string> = {
   missing_token: 'That verification link is incomplete. Copy the whole link from the email.',
-  invalid_or_expired: 'That verification link has expired. Sign in and we will send you a new one.',
+  invalid_or_expired: 'That verification link has expired. Sign in and we will send you a code instead.',
   verification_failed: 'Your email could not be verified. Please try the link again.',
 };
 

@@ -12,7 +12,7 @@ export default function NotFound(): React.ReactElement {
         title="Try one of these"
         links={[
           { href: '/webinars', title: 'Live webinars' },
-          { href: '/courses', title: 'Free courses and case studies' },
+          { href: '/courses', title: 'Courses and case studies' },
           { href: '/osce-practice', title: 'OSCE practice' },
         ]}
       />

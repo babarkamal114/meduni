@@ -442,6 +442,272 @@
     align-items: baseline;
   }
 }
+/* The next webinar, and the ones after it */
+.mu-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 20px 40px;
+  margin-bottom: clamp(28px, 3vw, 40px);
+}
+.mu-section-head p {
+  margin-top: 12px;
+  color: var(--soft);
+}
+.mu-next {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  gap: 48px clamp(32px, 5vw, 80px);
+  align-items: start;
+}
+.mu-next.is-only {
+  grid-template-columns: minmax(0, 1fr);
+}
+.mu-next > article {
+  position: relative;
+  display: grid;
+  gap: 32px;
+  padding: clamp(24px, 3.2vw, 48px);
+  color: #fff;
+  background: var(--deep);
+}
+.mu-next header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px 28px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid #3d7773;
+}
+.mu-next time {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  line-height: 1.4;
+}
+.mu-next time strong {
+  font-size: clamp(3.75rem, 6vw, 5.5rem);
+  line-height: 0.86;
+  font-weight: 260;
+  letter-spacing: -0.05em;
+}
+.mu-next .mu-next-day {
+  color: #fff;
+  font-size: 1.625rem;
+}
+.mu-next :is(.app-countdown, em) {
+  color: #8fdcd2;
+  font-style: normal;
+}
+.mu-next article h3 {
+  font-size: clamp(1.75rem, 2.9vw, 2.625rem);
+  line-height: 1.12;
+  font-weight: 340;
+  letter-spacing: -0.028em;
+}
+.mu-next article h3 a {
+  color: inherit;
+  text-decoration: none !important;
+}
+.mu-next article h3 a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.mu-next article:hover h3 a {
+  text-decoration: underline !important;
+  text-decoration-thickness: 1px !important;
+  text-underline-offset: 0.16em;
+}
+.mu-next article h3 + p {
+  margin-top: 12px;
+  color: #d3e6e3;
+}
+.mu-next article ul {
+  display: grid;
+  gap: 8px;
+  margin-top: 24px;
+}
+.mu-next article li {
+  position: relative;
+  padding-left: 26px;
+  color: #d3e6e3;
+}
+.mu-next article li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0.42em;
+  width: 12px;
+  height: 6px;
+  border-left: 1.5px solid #8fdcd2;
+  border-bottom: 1.5px solid #8fdcd2;
+  transform: rotate(-45deg);
+}
+.mu-next footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 22px;
+}
+.mu-next footer p {
+  color: #fff;
+}
+.mu-next footer > a {
+  position: relative;
+  z-index: 1;
+  color: var(--ink);
+  background: #fff;
+  border-color: #fff;
+}
+.mu-next > div > h3 {
+  margin-bottom: 18px;
+  font-size: 1.375rem;
+  font-weight: 460;
+}
+.mu-next .mu-rows li {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.mu-next .mu-row-date {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 14px;
+}
+.mu-next .mu-row-date time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+}
+.mu-next .mu-row-date strong {
+  font-size: 1rem;
+  font-weight: 560;
+}
+.mu-next .mu-row-topics {
+  display: none;
+}
+@media (max-width: 1000px) {
+  .mu-next {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Course cards */
+.mu-course-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  background: var(--rule);
+  border: 1px solid var(--rule);
+}
+.mu-course-cards > li {
+  position: relative;
+  flex: 1 1 min(100%, 340px);
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 26px;
+  padding: clamp(24px, 2.6vw, 38px);
+  background: var(--white);
+}
+.mu-course-cards > li > div {
+  flex: 1;
+  width: 100%;
+}
+.mu-course-cards img {
+  width: 100%;
+  aspect-ratio: 16 / 8;
+  object-fit: cover;
+}
+.mu-course-trace {
+  width: 100%;
+  height: 74px;
+  fill: none;
+  stroke: var(--teal);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+.mu-course-trace path {
+  vector-effect: non-scaling-stroke;
+}
+.mu-course-cards h3 {
+  font-size: 1.75rem;
+  line-height: 1.16;
+  font-weight: 380;
+  letter-spacing: -0.02em;
+}
+.mu-course-cards h3 a {
+  text-decoration: none !important;
+}
+.mu-course-cards h3 a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.mu-course-cards > li:hover h3 {
+  color: var(--teal);
+}
+.mu-course-cards p {
+  margin-top: 14px;
+  color: var(--soft);
+}
+.mu-course-cards .mu-course-facts {
+  margin-top: 8px;
+  color: var(--ink);
+}
+.mu-course-cards ol {
+  margin-top: 20px;
+  border-top: 1px solid var(--rule);
+}
+.mu-course-cards ol li {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.mu-course-cards .mu-course-more {
+  margin-top: 10px;
+}
+.mu-course-cards footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+}
+.mu-course-cards footer strong {
+  font-size: 1.25rem;
+  font-weight: 460;
+}
+.mu-course-cards footer a {
+  position: relative;
+  z-index: 1;
+}
+
+/* A description with its end folded away */
+.mu-short span {
+  white-space: pre-line;
+}
+.mu-short button {
+  position: relative;
+  z-index: 1;
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  font: inherit;
+  line-height: inherit;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.mu-short button::after {
+  content: '';
+  position: absolute;
+  inset: -8px -6px;
+}
+.mu-short button:hover {
+  color: var(--teal);
+}
 .mu-empty {
   border-block: 1px solid var(--rule);
   padding: 32px 0;
@@ -734,10 +1000,25 @@
 }
 
 /* Plates */
-.mu-plates > div {
+.mu-plates-lead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 32px clamp(32px, 6vw, 96px);
+  align-items: center;
+}
+.mu-plates-lead > div {
   display: grid;
   gap: 20px;
   justify-items: start;
+}
+.mu-plates-lead .mu-specimen {
+  height: clamp(320px, 42vw, 580px);
+}
+.mu-plates figcaption {
+  font-size: 0.9375rem;
+  color: var(--soft);
+  margin-top: 16px;
+  max-width: 58ch;
 }
 .mu-plates ul {
   display: grid;
@@ -745,11 +1026,20 @@
   gap: clamp(24px, 4vw, 64px);
   margin-top: clamp(36px, 5vw, 72px);
 }
-.mu-plates img,
+.mu-plates li img,
 .mu-intro-plate {
   mix-blend-mode: multiply;
 }
-.mu-plates img {
+.mu main .mu-plates li a:not([class]) {
+  display: block;
+  text-decoration: none;
+}
+.mu-plates li a h3 {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+.mu-plates li img {
   width: 100%;
   height: clamp(260px, 30vw, 430px);
   object-fit: contain;
@@ -758,6 +1048,11 @@
 }
 .mu-plates li p {
   color: var(--soft);
+}
+@media (max-width: 900px) {
+  .mu-plates-lead {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 @media (max-width: 700px) {
   .mu-plates ul {
@@ -1537,4 +1832,119 @@
 .guide .mu-note {
   margin: 34px 0 0;
   padding: 0;
+}
+
+/* Buying a ticket without an account */
+.mu-ticket-note {
+  font-size: 0.9375rem;
+  color: var(--soft);
+}
+.mu-ticket .mu-ticket-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-top: 18px;
+  border-top: 1px solid var(--rule);
+}
+.mu-ticket-total strong {
+  font-size: 1.875rem;
+  font-weight: 340;
+  letter-spacing: -0.02em;
+}
+.mu-checkout {
+  grid-template-columns: minmax(0, 1.4fr) minmax(300px, 1fr);
+}
+.mu-checkout-for {
+  display: none;
+}
+.mu-checkout .mu-lead {
+  max-width: 56ch;
+  margin: 18px 0 32px;
+}
+.mu-checkout .mu-ticket {
+  position: sticky;
+  top: 104px;
+}
+.mu-card-box {
+  min-height: 230px;
+}
+.mu-tick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  cursor: pointer;
+}
+.mu-tick input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--teal);
+}
+.mu-done {
+  max-width: 900px;
+}
+.mu-done .mu-lead {
+  margin: 20px 0 36px;
+  overflow-wrap: anywhere;
+}
+.mu-done > p {
+  margin-bottom: 20px;
+}
+.mu-next-steps {
+  counter-reset: step;
+  display: grid;
+  border-top: 1px solid var(--rule);
+}
+.mu-next-steps li {
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  padding: 16px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.mu-next-steps li::before {
+  content: counter(step);
+  color: var(--teal);
+  font-weight: 560;
+}
+.mu-email-help {
+  display: grid;
+  gap: 14px;
+  margin: 44px 0 32px;
+}
+.mu-email-help h2 {
+  margin: 0;
+}
+.mu-email-help p:empty {
+  display: none;
+}
+.mu-email-help div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.mu-email-help form {
+  display: grid;
+  gap: 16px;
+  max-width: 440px;
+}
+@media (max-width: 900px) {
+  .mu-checkout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+  .mu-checkout .mu-ticket {
+    position: static;
+  }
+  .mu-checkout-for {
+    display: block;
+    margin-top: 14px;
+    font-size: 1.25rem;
+  }
+}
+.mu-courses .mu-course-price {
+  margin-bottom: 18px;
+  font-size: 1.5rem;
+  font-weight: 380;
+  color: var(--ink);
 }

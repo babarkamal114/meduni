@@ -120,8 +120,8 @@ export function SettingsForm({ user, emailPreferences }: SettingsFormProps): Rea
             onChange={(marketing) => void changePref({ marketing })}
           />
           <Switch
-            label="Booking confirmations"
-            description="A confirmation and invoice when you buy a ticket."
+            label="Session reminders"
+            description="An email the day before and an hour before. Tickets and invoices always come."
             labelPosition="start"
             labelSpacing="spread"
             width="100%"

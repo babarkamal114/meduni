@@ -17,7 +17,10 @@ export function emptyQuestion(): QuizQuestion {
 export function toEditable(questions: QuizQuestion[] = []): QuizQuestion[] {
   return questions.map((question) => {
     const right = question.options.findIndex((option) => option.correct);
-    return { ...question, explanation: question.explanation ?? '', options: question.options.map((option, index) => ({ ...option, correct: index === right })) };
+    const options = question.options.map((option, index) => ({ ...option, correct: index === right }));
+    // A half-written question gets its empty lines back. The ids are fixed, so opening one never counts as a change.
+    while (question.options.length < 2 && options.length < 4) options.push({ id: `${question.id}-${options.length}`, label: '', correct: false });
+    return { ...question, explanation: question.explanation ?? '', options };
   });
 }
 

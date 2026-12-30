@@ -5,6 +5,7 @@ import { AppIcon } from '@/components/dashboard/app-icon';
 import type { AdminModule } from '@/lib/data/admin';
 import { LessonMenu } from './lesson-menu';
 import { Issues } from './module-list';
+import { QuickPublish } from './quick-publish';
 import { SortList } from './sort-list';
 
 type Place = { id: string; title: string };
@@ -44,6 +45,7 @@ export function LessonList({ module, moveTo = [], onMove }: LessonListProps): Re
               </p>
               <Issues issues={lesson.issues} />
             </div>
+            {lesson.isDraft && !lesson.issues.length ? <QuickPublish kind="lesson" id={lesson.id} title={lesson.title} /> : null}
             <LessonMenu module={module} lesson={lesson} extra={[{ label: 'Edit', href: `${base}/${lesson.id}/edit` }, ...moveTo.map((to) => ({ label: `Move to ${to.title}`, onClick: () => onMove?.(lesson.id, to) }))]} />
           </>
         ),

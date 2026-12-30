@@ -29,6 +29,19 @@ function marked(text: string, marks: Mark[] = []): React.ReactNode {
   }, text);
 }
 
+const textOf = (block: Block): string => block.text ?? (block.content ?? []).map(textOf).join('');
+const anchorOf = (block: Block): string =>
+  `part-${textOf(block)
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-|-$/g, '')}`;
+
+/** The main headings in a lesson, for a list of links to them. */
+export function headingsIn(text: string): { id: string; title: string }[] {
+  const parts = (parseDocument(text).content ?? []).filter((block) => block.type === 'heading' && block.attrs?.level !== 3 && textOf(block).trim());
+  return parts.map((block) => ({ id: anchorOf(block), title: textOf(block) })).filter((part, index, all) => all.findIndex((other) => other.id === part.id) === index);
+}
+
 function Node({ block }: { block: Block }): React.ReactNode {
   if (block.type === 'text') return marked(block.text ?? '', block.marks);
   const children = (block.content ?? []).map((child, index) => <Node key={index} block={child} />);
@@ -36,7 +49,7 @@ function Node({ block }: { block: Block }): React.ReactNode {
   if (Tag) return <Tag>{children}</Tag>;
   switch (block.type) {
     case 'heading':
-      return block.attrs?.level === 3 ? <h3>{children}</h3> : <h2>{children}</h2>;
+      return block.attrs?.level === 3 ? <h3>{children}</h3> : <h2 id={anchorOf(block)}>{children}</h2>;
     case 'hardBreak':
       return <br />;
     case 'horizontalRule':

@@ -18,6 +18,12 @@ const nextConfig = {
   },
   // The certificate PDF reads its font and drawings from disk, so they have to be deployed with it.
   outputFileTracingIncludes: {
+    // Invoices are made after a payment, from the dashboard and in the email tests.
+    '/api/invoices/*': ['./src/lib/certificate/assets/*.ttf', './public/images/certificate-logo.png'],
+    '/api/webhooks/stripe': ['./src/lib/certificate/assets/*.ttf', './public/images/certificate-logo.png'],
+    '/dashboard/**': ['./src/lib/certificate/assets/*.ttf', './public/images/certificate-logo.png'],
+    '/webinars/**': ['./src/lib/certificate/assets/*.ttf', './public/images/certificate-logo.png'],
+    '/admin/emails': ['./src/lib/certificate/assets/*.ttf', './public/images/certificate-logo.png'],
     '/**/opengraph-image*': ['./src/lib/certificate/assets/*.ttf', './public/images/logo-light.png', './public/images/plates/heart-dark.svg'],
     '/api/certificates/*': ['./src/lib/certificate/assets/*.ttf', './public/images/certificate-logo.png', './public/images/plates/heart-dark.svg'],
   },

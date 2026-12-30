@@ -6,13 +6,15 @@ import { Button } from '@astryxdesign/core/Button';
 import { CaseStudyQuiz } from '@/components/dashboard/case-study-quiz';
 import { LinkButton } from '@/components/marketing/link-button';
 import type { CaseStudyItem, CaseStudyStep } from '@/lib/data/learning';
-import type { PublicQuestion } from '@/lib/data/learner';
+import type { QuizGuard } from '@/lib/data/quiz-guard';
 import { RichText } from './rich-text';
 import { AppIcon } from './app-icon';
 
 interface CaseStudyViewProps {
   caseStudy: Omit<CaseStudyItem, 'questions'>;
-  questions: PublicQuestion[];
+  /** How many quiz questions follow the case. */
+  total: number;
+  guard: QuizGuard;
   quizPassed: boolean;
 }
 
@@ -27,9 +29,9 @@ function Picture({ src, alt }: { src?: string; alt: string }): React.ReactElemen
   return <img className="app-picture" src={src} alt={alt} />;
 }
 
-export function CaseStudyView({ caseStudy, questions, quizPassed }: CaseStudyViewProps): React.ReactElement {
+export function CaseStudyView({ caseStudy, total, guard, quizPassed }: CaseStudyViewProps): React.ReactElement {
   const steps = useMemo(() => caseStudy.steps.filter((step) => step.id !== 'outcome' && step.choices.length > 0), [caseStudy.steps]);
-  const hasQuiz = questions.length > 0;
+  const hasQuiz = total > 0;
   const { outcome } = caseStudy;
   const hasOutcome = Boolean(outcome.title.trim() || outcome.body.trim());
 
@@ -174,7 +176,8 @@ export function CaseStudyView({ caseStudy, questions, quizPassed }: CaseStudyVie
         <CaseStudyQuiz
           caseStudyId={caseStudy.id}
           title={caseStudy.title}
-          questions={questions}
+          total={total}
+          guard={guard}
           passThresholdPercent={caseStudy.passThresholdPercent}
           quizPassed={quizPassed}
           onBackToOutcome={hasOutcome ? () => setPhase('outcome') : undefined}

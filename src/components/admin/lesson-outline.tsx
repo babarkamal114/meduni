@@ -1,5 +1,7 @@
 import Link from 'next/link';
+import { AppIcon } from '@/components/dashboard/app-icon';
 import type { AdminModule } from '@/lib/data/admin';
+import { AddLesson } from './course-builder';
 
 export function LessonOutline({ module, current }: { module: AdminModule; current?: string }): React.ReactElement {
   return (
@@ -14,6 +16,7 @@ export function LessonOutline({ module, current }: { module: AdminModule; curren
                 {lesson.title}
                 {lesson.isDraft ? ' (draft)' : ''}
               </span>
+              <AppIcon name={lesson.isQuiz ? 'quiz' : lesson.hasVideo ? 'video' : 'learning'} size={18} />
             </Link>
           </li>
         ))}
@@ -26,6 +29,7 @@ export function LessonOutline({ module, current }: { module: AdminModule; curren
           </li>
         )}
       </ol>
+      {current ? <AddLesson moduleId={module.id} title={module.title} label="Add another" /> : null}
     </nav>
   );
 }

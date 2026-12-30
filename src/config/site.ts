@@ -11,7 +11,7 @@ function siteUrl(): string {
 export const siteConfig = {
   name: 'MedUni',
   description:
-    'Live clinical webinars for medical students, taught by NHS consultants through real cases. Small groups, replays, and free courses and case studies.',
+    'Live clinical webinars for medical students, taught by NHS consultants through real cases. Small groups, replays, courses and free case studies.',
   url: siteUrl(),
   ogImage: '/og-image.jpg',
   contactEmail: 'info@meduni.co.uk',
@@ -19,6 +19,8 @@ export const siteConfig = {
   company: {
     name: 'MEDUNI LIMITED',
     number: '16594673',
+    /** Only set this if the company is registered for VAT. Invoices then show 20% VAT inside the price. */
+    vatNumber: process.env.COMPANY_VAT_NUMBER?.trim() || null,
     address: 'Maliks, Llanfarian, Aberystwyth, SY23 4ES, United Kingdom',
   },
   links: {

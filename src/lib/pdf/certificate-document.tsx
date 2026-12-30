@@ -1,21 +1,11 @@
 import { readFileSync } from 'fs';
 import path from 'path';
-import { Document, Font, G, Image, Page, Path, Rect, Svg, Text } from '@react-pdf/renderer';
+import { Document, G, Image, Page, Path, Rect, Svg, Text } from '@react-pdf/renderer';
 import { designCertificate, HEART, INK, LOGO, PAGE } from '@/lib/certificate/design';
+import { PDF_FONT } from './fonts';
 import type { CertificateData } from '@/lib/data/learning';
 
-const ASSETS = path.join(process.cwd(), 'src/lib/certificate/assets');
 const PUBLIC = path.join(process.cwd(), 'public/images');
-
-Font.register({
-  family: 'Certificate Sans',
-  fonts: [
-    { src: path.join(ASSETS, 'sans-300.ttf'), fontWeight: 300 },
-    { src: path.join(ASSETS, 'sans-500.ttf'), fontWeight: 500 },
-  ],
-});
-// Names are never split across lines with a hyphen.
-Font.registerHyphenationCallback((word) => [word]);
 
 let heart: string[] | undefined;
 const heartSlices = (): string[] => (heart ??= [...readFileSync(path.join(PUBLIC, 'plates/heart-dark.svg'), 'utf8').matchAll(/ d="([^"]+)"/g)].map((match) => match[1]));
@@ -29,7 +19,7 @@ interface CertificateDocumentProps {
 export function CertificateDocument({ data, shareUrl }: CertificateDocumentProps): React.ReactElement {
   const { lines, trace, traceOnPanel, qr } = designCertificate(data, shareUrl);
   return (
-    <Document title={`${data.moduleTitle}, certificate for ${data.userName}`} author="MedUni" subject={`Certificate number ${data.number}`} language="en-GB">
+    <Document title={`${data.title}, certificate for ${data.userName}`} author="MedUni" subject={`Certificate number ${data.number}`} language="en-GB">
       <Page size={[PAGE.width, PAGE.height]}>
         <Svg viewBox={`0 0 ${PAGE.width} ${PAGE.height}`} width={PAGE.width} height={PAGE.height}>
           <Rect x={PAGE.panel} y={0} width={PAGE.width - PAGE.panel} height={PAGE.height} fill={INK.deep} />
@@ -41,7 +31,7 @@ export function CertificateDocument({ data, shareUrl }: CertificateDocumentProps
           <Path d={trace} fill="none" stroke={INK.teal} strokeWidth={1.4} strokeLinejoin="round" />
           <Path d={traceOnPanel} fill="none" stroke={INK.mint} strokeWidth={1.4} />
           {lines.map((line, index) => (
-            <Text key={index} x={line.x} y={line.y} fill={line.colour} style={{ fontFamily: 'Certificate Sans', fontWeight: line.weight, fontSize: line.size }}>
+            <Text key={index} x={line.x} y={line.y} fill={line.colour} style={{ fontFamily: PDF_FONT, fontWeight: line.weight, fontSize: line.size }}>
               {line.text}
             </Text>
           ))}

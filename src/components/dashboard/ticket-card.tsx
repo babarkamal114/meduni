@@ -35,6 +35,11 @@ export function TicketCard({ webinar }: { webinar: LearnerWebinar }): React.Reac
             <AppIcon name="calendar" size={18} /> Calendar
           </a>
         ) : null}
+        {webinar.invoiceId ? (
+          <a className="app-textlink" href={`/api/invoices/${webinar.invoiceId}`} download>
+            <AppIcon name="download" size={18} /> Invoice
+          </a>
+        ) : null}
       </div>
     </li>
   );

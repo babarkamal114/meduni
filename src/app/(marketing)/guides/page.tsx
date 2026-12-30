@@ -37,7 +37,7 @@ export default async function GuidesPage(): Promise<React.ReactElement> {
         links={[
           { href: '/osce-practice', title: 'Practise an OSCE station' },
           { href: '/anatomy', title: '3D anatomy models' },
-          { href: '/courses', title: 'Free courses and case studies' },
+          { href: '/courses', title: 'Courses and case studies' },
         ]}
       />
     </>

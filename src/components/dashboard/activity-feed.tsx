@@ -1,24 +1,41 @@
-import type { RecentActivityItem } from '@/lib/data/dashboard';
+import Link from 'next/link';
+import type { ActivityItem, ActivityKind } from '@/lib/data/activity';
 import { AppIcon, type AppIconName } from './app-icon';
 
-const KIND: Record<RecentActivityItem['type'], { icon: AppIconName; verb: string }> = {
-  lesson: { icon: 'learning', verb: 'Finished' },
-  webinar_purchase: { icon: 'tickets', verb: 'Ticket for' },
-  quiz: { icon: 'quiz', verb: 'Quiz:' },
-  content_quiz: { icon: 'quiz', verb: 'Quiz:' },
-  case_quiz: { icon: 'case', verb: 'Case study:' },
+const KIND: Record<ActivityKind, { icon: AppIconName; text: string }> = {
+  lesson: { icon: 'learning', text: 'Lesson finished' },
+  quiz: { icon: 'quiz', text: 'Quiz' },
+  material: { icon: 'quiz', text: 'Quiz' },
+  case: { icon: 'case', text: 'Case study' },
+  webinar: { icon: 'tickets', text: 'Webinar ticket' },
+  certificate: { icon: 'certificates', text: 'Certificate earned' },
+  final: { icon: 'quiz', text: 'Final quiz' },
+  award: { icon: 'certificates', text: 'Certificate earned' },
 };
 
-export function ActivityList({ items }: { items: RecentActivityItem[] }): React.ReactElement {
+interface ActivityListProps {
+  items: ActivityItem[];
+  /** Say the day as well as the time, for a list that is not grouped by day. */
+  withDay?: boolean;
+}
+
+export function ActivityList({ items, withDay = false }: ActivityListProps): React.ReactElement {
   return (
     <ul className="app-log">
       {items.map((item) => (
-        <li key={`${item.type}-${item.at}-${item.title}`}>
-          <AppIcon name={KIND[item.type].icon} />
+        <li key={item.key} data-key={item.key}>
+          <AppIcon name={KIND[item.kind].icon} />
           <span>
-            {KIND[item.type].verb} {item.title}
-            <small>{item.meta}</small>
+            {item.href ? <Link href={item.href}>{item.title}</Link> : item.title}
+            <small>
+              {KIND[item.kind].text}, {withDay ? `${/^(Today|Yesterday)$/.test(item.dayLabel) ? item.dayLabel.toLowerCase() : item.dayLabel} at ${item.time}` : item.time}
+            </small>
           </span>
+          {item.score === null ? null : (
+            <b className={item.passed ? 'is-passed' : ''}>
+              {item.score}%<span className="mu-visually-hidden">{item.passed ? ', passed' : ', not passed'}</span>
+            </b>
+          )}
         </li>
       ))}
     </ul>

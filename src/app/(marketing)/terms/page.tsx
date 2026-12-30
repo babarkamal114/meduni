@@ -19,7 +19,7 @@ const SECTIONS: LegalSection[] = [
     title: 'Who these terms are with',
     body: (
       <>
-        <p>These terms are an agreement between you and the company below, which runs MedUni. You agree to them when you create an account or buy a ticket.</p>
+        <p>These terms are an agreement between you and the company below, which runs MedUni. You agree to them when you create an account, or buy a ticket or a course.</p>
         <CompanyDetails />
       </>
     ),
@@ -43,6 +43,7 @@ const SECTIONS: LegalSection[] = [
     body: (
       <ul>
         <li>Give your real name and email. Your name goes on your certificates.</li>
+        <li>If you buy a ticket or a course without an account, we make a free one with the name and email you give us.</li>
         <li>Keep your password to yourself. The account is for you alone.</li>
         <li>You must be 18 or over to buy a ticket.</li>
         <li>You can ask us to close your account at any time by emailing {email}.</li>
@@ -57,7 +58,7 @@ const SECTIONS: LegalSection[] = [
       <>
         <p>Prices are in pounds and shown before you pay. Stripe takes the payment. Our agreement for that ticket starts when we confirm your purchase.</p>
         <p>A ticket covers one person, for the live session and its replay. Live sessions run on Zoom, so you need a working internet connection and a device that can run it. Session times are UK time.</p>
-        <p>Courses and case studies are free with an account today. If that changes, we will not charge you for anything without asking you first.</p>
+        <p>Case studies are free with an account. Some courses are free too, and each course page shows its price. You pay for a course once. It covers one person and there is no subscription. If a free course becomes a paid one, anyone who has already started it keeps it for free.</p>
       </>
     ),
   },
@@ -68,6 +69,8 @@ const SECTIONS: LegalSection[] = [
       <>
         <h3>Your right to cancel</h3>
         <p>You can cancel within 14 days of buying, without giving a reason, and get your money back.</p>
+        <h3>Courses</h3>
+        <p>If we refund a course, it closes again on your account. You keep any certificates you have earned.</p>
         <h3>Live webinars</h3>
         <p>After those 14 days, you can still have a full refund if you ask at least 48 hours before the session starts.</p>
         <h3>If we change something</h3>
@@ -76,7 +79,7 @@ const SECTIONS: LegalSection[] = [
         <p>If a session, replay or course is not as described or does not work, tell us. You have legal rights to have it put right or to get some or all of your money back, and nothing in these terms takes them away.</p>
         <h3>How to ask</h3>
         <p>
-          Email {email} or use the <Link href="/contact">contact form</Link> with your name, the webinar and the email on your account. We pay refunds to the card you used, within 14 days of agreeing to them.
+          Email {email} or use the <Link href="/contact">contact form</Link> with your name, the webinar or course and the email on your account. We pay refunds to the card you used, within 14 days of agreeing to them.
         </p>
       </>
     ),
@@ -96,7 +99,7 @@ const SECTIONS: LegalSection[] = [
     title: 'Certificates',
     body: (
       <>
-        <p>A certificate shows that you finished a module or attended a session. It is not a medical qualification, a licence to practise or proof of competence.</p>
+        <p>A certificate shows that you finished a course and passed its final quiz, or attended a session. It is not a medical qualification, a licence to practise or proof of competence.</p>
         <p>CPD applies only where we say a session is eligible. Check with your medical school, employer or professional body whether they accept it.</p>
         <p>We may withdraw a certificate that was gained dishonestly.</p>
       </>
@@ -111,6 +114,7 @@ const SECTIONS: LegalSection[] = [
         <p>Please do not:</p>
         <ul>
           <li>record, copy, share or sell sessions, replays or lessons</li>
+          <li>copy, photograph or share quiz questions, or leave a quiz to look up the answers. A quiz locks for 24 hours if you leave it twice</li>
           <li>share your account or your joining links</li>
           <li>post or say anything that could identify a real patient</li>
           <li>harass other people, or disrupt a session</li>
@@ -155,7 +159,7 @@ export default function TermsPage(): React.ReactElement {
   return (
     <LegalPage
       title="Terms"
-      updated="26 December 2026"
+      updated="30 December 2026"
       short={[
         'MedUni is for learning. It is not medical advice.',
         'You can cancel a ticket within 14 days, or up to 48 hours before a live session.',

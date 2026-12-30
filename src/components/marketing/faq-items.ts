@@ -22,7 +22,7 @@ export const accessFaqs = (pricingDescription: string): FaqItem[] => [
 export const generalFaqs: FaqItem[] = [
   {
     question: 'Do I need an account to join?',
-    answer: 'Yes. An account is free, and it keeps your tickets, replays, notes and certificates in one place.',
+    answer: 'Not to buy a ticket. Pay with your name, email and card, and we set up a free account for you. Choose a password from the email we send, and your ticket, replay and certificates are all in one place.',
   },
   {
     question: 'How are live sessions run?',

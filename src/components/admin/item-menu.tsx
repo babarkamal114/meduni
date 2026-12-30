@@ -5,9 +5,11 @@ import { useRouter } from 'next/navigation';
 import { DropdownMenu, type DropdownMenuOption } from '@astryxdesign/core/DropdownMenu';
 import { useToast } from '@astryxdesign/core/Toast';
 import { deleteItem, setLive, type AdminKind } from '@/app/admin/actions';
+import { deleteCourseAndContents, publishTree } from '@/app/admin/learning/actions';
 import { AppIcon } from '@/components/dashboard/app-icon';
 import type { AdminActionResult } from '@/types/actions';
 import { ConfirmDelete } from './confirm-delete';
+import { saveOpenForm } from './use-editor';
 
 export interface ItemMenuProps {
   kind: AdminKind;
@@ -21,22 +23,27 @@ export interface ItemMenuProps {
   duplicate?: () => Promise<AdminActionResult>;
   duplicatedHref?: (id: string) => string;
   extra?: DropdownMenuOption[];
+  /** For a course or module: lessons and modules inside that are still drafts. */
+  draftsInside?: number;
+  /** For a course: the offer to delete what it holds as well. */
+  deleteInside?: { label: string; consequence: string };
 }
 
-export function ItemMenu({ kind, id, title, isDraft, viewHref, consequence, afterDelete, duplicate, duplicatedHref, extra = [] }: ItemMenuProps): React.ReactElement {
+export function ItemMenu({ kind, id, title, isDraft, viewHref, consequence, afterDelete, duplicate, duplicatedHref, extra = [], draftsInside = 0, deleteInside }: ItemMenuProps): React.ReactElement {
   const router = useRouter();
   const toast = useToast();
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const run = async (action: () => Promise<AdminActionResult>, done: string): Promise<AdminActionResult | null> => {
+  const run = async (action: () => Promise<AdminActionResult>, done: string, saveFirst = true): Promise<AdminActionResult | null> => {
+    if (saveFirst && !(await saveOpenForm())) return null;
     const result = await action().catch((): AdminActionResult => ({ success: false, error: 'That did not work. Check your connection and try again.' }));
-    toast(result.success ? { body: done } : { body: result.error, type: 'error' });
+    toast(result.success ? { body: result.notice ?? done } : { body: result.error, type: 'error' });
     if (!result.success) return null;
     router.refresh();
     return result;
   };
 
-  const items: DropdownMenuOption[] = [
+  const items = [
     ...extra,
     { label: isDraft ? 'Preview' : 'Open as a learner', href: viewHref, target: '_blank', rel: 'noopener' },
     {
@@ -58,12 +65,15 @@ export function ItemMenu({ kind, id, title, isDraft, viewHref, consequence, afte
           },
         ]
       : []),
-    isDraft
+    ...(draftsInside && (kind === 'course' || kind === 'module') ? [{ label: isDraft ? 'Publish with its lessons' : 'Publish the drafts inside', onClick: () => void run(() => publishTree(kind, id), 'Published') }] : []),
+    isDraft && draftsInside
+      ? null
+      : isDraft
       ? { label: 'Publish', onClick: () => void run(() => setLive(kind, id, true), 'Published') }
-      : { label: 'Move to drafts', onClick: () => void run(() => setLive(kind, id, false), 'Moved to drafts. Learners cannot see it now.') },
-    { type: 'divider' },
+      : { label: 'Move to drafts', onClick: () => void run(() => setLive(kind, id, false), 'Moved to drafts. Learners cannot see it now.', false) },
+    { type: 'divider' as const },
     { label: 'Delete', variant: 'destructive', onClick: () => setIsDeleting(true) },
-  ];
+  ].filter((item) => item !== null) as DropdownMenuOption[];
 
   return (
     <>
@@ -82,8 +92,9 @@ export function ItemMenu({ kind, id, title, isDraft, viewHref, consequence, afte
         onClose={() => setIsDeleting(false)}
         title={title}
         consequence={consequence}
-        onConfirm={async () => {
-          const result = await deleteItem(kind, id);
+        extra={deleteInside}
+        onConfirm={async (withExtra) => {
+          const result = await (withExtra ? deleteCourseAndContents(id) : deleteItem(kind, id));
           if (!result.success) return result.error;
           toast({ body: 'Deleted' });
           if (afterDelete) router.replace(afterDelete);

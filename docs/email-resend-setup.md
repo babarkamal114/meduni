@@ -1,3 +1,5 @@
+> Replaced by [emails.md](emails.md). The site now sends a six-digit code, through Microsoft first.
+
 # Use only Resend for signup emails (disable Supabase confirmation)
 
 **Confirm email must be OFF** in Supabase so that no Supabase auth emails are sent; only Resend sends signup and verification emails.

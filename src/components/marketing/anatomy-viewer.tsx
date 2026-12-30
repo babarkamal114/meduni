@@ -5,11 +5,13 @@ import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/Segme
 import { Specimen } from './specimen/specimen';
 import { SPECIMENS, type SpecimenId } from './specimen/specimens';
 
-const IDS: SpecimenId[] = ['heart', 'ear', 'lungs'];
+const openingSlice = (id: SpecimenId): number => SPECIMENS[id].opening ?? 0.75;
+
+const IDS: SpecimenId[] = ['heart', 'eye', 'ear', 'lungs'];
 
 export function AnatomyViewer({ initial = 'heart' }: { initial?: SpecimenId }): React.ReactElement {
   const [id, setId] = useState<SpecimenId>(initial);
-  const [slice, setSlice] = useState(0.75);
+  const [slice, setSlice] = useState(() => openingSlice(initial));
   const [playing, setPlaying] = useState(true);
   const [selected, setSelected] = useState<string>(SPECIMENS[initial].labels[0].id);
   const spec = SPECIMENS[id];
@@ -25,7 +27,7 @@ export function AnatomyViewer({ initial = 'heart' }: { initial?: SpecimenId }): 
               const next = value as SpecimenId;
               setId(next);
               setSelected(SPECIMENS[next].labels[0].id);
-              setSlice(next === 'lungs' ? 0.2 : 0.75);
+              setSlice(openingSlice(next));
             }}
           >
             {IDS.map((key) => (

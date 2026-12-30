@@ -18,6 +18,7 @@ const NAV: { href: string; label: string; short: string; icon: AppIconName }[] =
   { href: '/admin/learning/case-studies', label: 'Case studies', short: 'Cases', icon: 'case' },
   { href: '/admin/content', label: 'Weekly materials', short: 'Materials', icon: 'pdf' },
   { href: '/admin/people', label: 'People', short: 'People', icon: 'people' },
+  { href: '/admin/emails', label: 'Emails', short: 'Emails', icon: 'mail' },
 ];
 
 const CREATE = [

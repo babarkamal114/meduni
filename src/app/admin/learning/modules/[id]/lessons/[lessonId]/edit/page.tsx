@@ -16,16 +16,16 @@ export default async function EditLessonPage({ params }: { params: Promise<{ id:
   const summary = parent?.lessons.find((lesson) => lesson.id === lessonId);
   if (!parent || !data || !summary) notFound();
   const course = parent.courseId ? await getAdminCourse(parent.courseId) : null;
-  const hiddenBy = [parent, course].find((item) => item?.isDraft)?.title;
-  const back = `/admin/learning/modules/${id}/edit`;
+  const draftsAbove = [parent, course].flatMap((item) => (item?.isDraft ? [item.title] : []));
+  const back = course ? `/admin/courses/${course.id}#${id}` : `/admin/learning/modules/${id}/edit`;
   const viewHref = `/dashboard/learning/module/${parent.slug}/lesson/${lessonId}`;
   const [announcedAt, emailCount] = await Promise.all([getAnnouncedAt(lessonId, viewHref), countEmailRecipients()]);
   return (
     <div className="app-page">
-      <PageHead title={data.lesson.title} back={{ href: back, label: parent.title }}>
+      <PageHead title={data.lesson.title} back={{ href: back, label: course ? `${course.title}, ${parent.title}` : parent.title }}>
         <LessonMenu module={{ id, slug: parent.slug }} lesson={summary} afterDelete={back} />
       </PageHead>
-      <LessonForm key={lessonId} moduleId={id} lesson={data.lesson}>
+      <LessonForm key={lessonId} moduleId={id} lesson={data.lesson} isLive={!summary.isDraft} passPercent={parent.passPercent}>
         <PublishPanel
           kind="lesson"
           id={lessonId}
@@ -35,7 +35,8 @@ export default async function EditLessonPage({ params }: { params: Promise<{ id:
           issues={summary.issues}
           announcedAt={announcedAt}
           emailCount={emailCount}
-          parentDraft={hiddenBy}
+          draftsAbove={draftsAbove}
+          isLoose={!course}
         />
         <LessonOutline module={parent} current={lessonId} />
       </LessonForm>

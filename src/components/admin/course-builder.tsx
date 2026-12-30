@@ -1,16 +1,17 @@
 'use client';
 
-import { useRef, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button } from '@astryxdesign/core/Button';
 import { useToast } from '@astryxdesign/core/Toast';
-import { addModule, moveTo } from '@/app/admin/learning/actions';
+import { addModule, duplicateTree, moveTo } from '@/app/admin/learning/actions';
 import { AppIcon, type AppIconName } from '@/components/dashboard/app-icon';
-import { moduleWarning } from '@/lib/admin/warnings';
+import { draftLessons, moduleWarning } from '@/lib/admin/warnings';
 import type { AdminCourse, AdminModule } from '@/lib/data/admin';
 import { ItemMenu } from './item-menu';
 import { LessonList } from './lesson-list';
+import { QuickPublish } from './quick-publish';
 import { SortList } from './sort-list';
 
 const ADD: { type: string; label: string; icon: AppIconName }[] = [
@@ -20,10 +21,10 @@ const ADD: { type: string; label: string; icon: AppIconName }[] = [
 ];
 
 /** The buttons that start a new lesson of each kind. */
-export function AddLesson({ moduleId, title }: { moduleId: string; title: string }): React.ReactElement {
+export function AddLesson({ moduleId, title, label = 'Add a lesson' }: { moduleId: string; title: string; label?: string }): React.ReactElement {
   return (
     <p className="build-add">
-      <span>Add a lesson</span>
+      <span>{label}</span>
       {ADD.map((item) => (
         <Link key={item.type} href={`/admin/learning/modules/${moduleId}/lessons/new?type=${item.type}`} aria-label={`Add a ${item.label.toLowerCase()} to ${title}`}>
           <AppIcon name={item.icon} size={18} />
@@ -61,6 +62,28 @@ export function CourseBuilder({ course, others }: CourseBuilderProps): React.Rea
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
   const field = useRef<HTMLInputElement>(null);
+  const toast = useToast();
+  const [shut, setShut] = useState<string[]>([]);
+  const memory = `build:${course.id}`;
+
+  // Closed modules stay closed when you come back from a lesson, except the one you came from.
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(memory) ?? '[]') as string[];
+      setShut(saved.filter((id) => `#${id}` !== window.location.hash));
+    } catch {
+      // Nothing was remembered, so everything starts open.
+    }
+  }, [memory]);
+  const close = (next: string[]): void => {
+    setShut(next);
+    try {
+      sessionStorage.setItem(memory, JSON.stringify(next));
+    } catch {
+      // Storage can be off. The list still works, it just forgets.
+    }
+  };
+  const allShut = course.modules.length > 0 && course.modules.every((module) => shut.includes(module.id));
 
   const add = (event: React.FormEvent): void => {
     event.preventDefault();
@@ -70,25 +93,45 @@ export function CourseBuilder({ course, others }: CourseBuilderProps): React.Rea
       if (!result.success) return setError(result.error);
       setTitle('');
       setError(null);
+      toast({ body: 'Module added as a draft' });
       router.refresh();
     });
   };
 
   return (
     <section className="build" aria-label="Modules and lessons">
+      {course.modules.length > 1 ? (
+        <p className="build-tools">
+          <span>Everything here saves by itself. Drag to change the order.</span>
+          <button type="button" onClick={() => close(allShut ? [] : course.modules.map((module) => module.id))}>
+            {allShut ? 'Open all' : 'Close all'}
+          </button>
+        </p>
+      ) : null}
       {course.modules.length ? (
         <SortList
           kind="module"
           className="build-modules"
           items={course.modules.map((module) => {
             const href = `/admin/learning/modules/${module.id}/edit`;
+            const isShut = shut.includes(module.id);
+            const drafts = draftLessons(module);
             const siblings = course.modules.filter((other) => other.id !== module.id);
             return {
               id: module.id,
               title: module.title,
               content: (
-                <div>
+                <div id={module.id}>
                   <header>
+                    <button
+                      type="button"
+                      className="build-fold"
+                      aria-expanded={!isShut}
+                      aria-label={`Lessons in ${module.title}`}
+                      onClick={() => close(isShut ? shut.filter((id) => id !== module.id) : [...shut, module.id])}
+                    >
+                      <AppIcon name="down" size={20} />
+                    </button>
                     <div>
                       <h2>
                         <Link href={href}>{module.title}</Link>
@@ -96,24 +139,35 @@ export function CourseBuilder({ course, others }: CourseBuilderProps): React.Rea
                       </h2>
                       <p>
                         {module.lessons.length} {module.lessons.length === 1 ? 'lesson' : 'lessons'}
-                        {module.started ? `, ${module.started.toLocaleString('en-GB')} started, ${module.certified.toLocaleString('en-GB')} certified` : ''}
+                        {module.started ? `, ${module.started.toLocaleString('en-GB')} started` : ''}
+                        {drafts ? `, ${drafts} in drafts` : ''}
+                        {module.lessons.length && !module.lessons.some((lesson) => lesson.isQuiz) ? ', no quiz' : ''}
                       </p>
                     </div>
+                    <Link href={href} className="build-details" aria-label={`Edit details of ${module.title}`}>
+                      Edit details
+                    </Link>
+                    {module.isDraft && module.lessons.some((lesson) => !lesson.issues.length) ? <QuickPublish kind="module" id={module.id} title={module.title} label="Publish module" /> : null}
                     <ItemMenu
                       kind="module"
                       id={module.id}
                       title={module.title}
                       isDraft={module.isDraft}
                       viewHref={`/dashboard/learning/module/${module.slug}`}
-                      consequence={moduleWarning(module)}
+                      consequence={[course.sold ? `${course.sold} ${course.sold === 1 ? 'person has' : 'people have'} paid for this course, and this module is part of what they bought.` : '', moduleWarning(module)].filter(Boolean).join(' ') || undefined}
+                      draftsInside={drafts}
+                      duplicate={() => duplicateTree('module', module.id)}
                       extra={[
-                        { label: 'Name, pass mark and details', href },
                         ...others.map((other) => ({ label: `Move to ${other.title}`, onClick: () => move('module', module.id, other) })),
                       ]}
                     />
                   </header>
-                  {module.lessons.length ? <LessonList module={module} moveTo={siblings} onMove={(id, to) => move('lesson', id, to)} /> : null}
-                  <AddLesson moduleId={module.id} title={module.title} />
+                  {isShut ? null : (
+                    <>
+                      {module.lessons.length ? <LessonList module={module} moveTo={siblings} onMove={(id, to) => move('lesson', id, to)} /> : <p className="app-quiet">No lessons yet. Add the first one below, and finish the module with a quiz.</p>}
+                      <AddLesson moduleId={module.id} title={module.title} />
+                    </>
+                  )}
                 </div>
               ),
             };

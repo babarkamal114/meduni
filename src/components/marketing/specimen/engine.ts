@@ -2,6 +2,7 @@ import {
   BufferGeometry,
   Color,
   DoubleSide,
+  FrontSide,
   Group,
   Mesh,
   PerspectiveCamera,
@@ -69,6 +70,7 @@ const SOLID = /* glsl */ `
   uniform float uSlice;
   uniform vec3 uCap;
   uniform vec3 uLine;
+  uniform float uGlass;
   varying vec3 vLocal;
   varying vec3 vNormalW;
   varying vec3 vView;
@@ -76,12 +78,22 @@ const SOLID = /* glsl */ `
   void main() {
     if (vLocal.y > uSlice) discard;
     float edge = 1.0 - smoothstep(1.0, 2.0, (uSlice - vLocal.y) / max(fwidth(vLocal.y), 1e-5));
+    vec3 n = normalize(vNormalW);
+    vec3 v = normalize(vView);
+    if (uGlass < 1.0) {
+      // Clear parts: a faint tint, brighter towards the edge, with a highlight. Colour is premultiplied.
+      vec3 up = normalize(vec3(-0.45, 0.75, 0.65) + v);
+      float shine = gl_FrontFacing ? pow(max(dot(n, up), 0.0), 90.0) * 0.75 : 0.0;
+      float a = mix(uGlass, 0.7, pow(1.0 - abs(dot(n, v)), 2.5));
+      a = max(a, edge * 0.9);
+      vec3 tint = mix(gl_FrontFacing ? vColor.rgb : uCap, uLine, edge * 0.9);
+      gl_FragColor = vec4(tint * a + shine, min(a + shine, 1.0));
+      return;
+    }
     if (!gl_FrontFacing) {
       gl_FragColor = vec4(uCap, 1.0);
       return;
     }
-    vec3 n = normalize(vNormalW);
-    vec3 v = normalize(vView);
     bool inside = vColor.a < 0.27;
     float ao = inside ? vColor.a * 4.0 : 0.28 + (vColor.a - 0.3) * 1.03;
     vec3 key = normalize(vec3(-0.45, 0.75, 0.65));
@@ -265,9 +277,10 @@ export function createSpecimenEngine(canvas: HTMLCanvasElement, options: EngineO
         const geometry = object.geometry as BufferGeometry;
         geometries.push(geometry);
         const part = spec.parts[object.name];
-        const own = { ...uniforms, uCap: { value: new Color(part.cap).convertLinearToSRGB() } };
+        const own = { ...uniforms, uCap: { value: new Color(part.cap).convertLinearToSRGB() }, uGlass: { value: part.glass ?? 1 } };
         if (part.alwaysSolid) own.uSlice = { value: 99 };
-        const solid = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: SOLID, uniforms: own, side: DoubleSide });
+        const isGlass = part.glass !== undefined;
+        const solid = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: SOLID, uniforms: own, side: part.oneSided ? FrontSide : DoubleSide, transparent: isGlass, premultipliedAlpha: true, depthWrite: !isGlass });
         materials.push(solid);
         const layers: ShaderMaterial[] = [solid];
         if (!part.alwaysSolid) {
@@ -287,7 +300,8 @@ export function createSpecimenEngine(canvas: HTMLCanvasElement, options: EngineO
           const mesh = new Mesh(geometry, material);
           mesh.scale.copy(object.scale);
           mesh.position.set(-spec.centre[0], 0, -spec.centre[1]);
-          mesh.renderOrder = order;
+          // Clear parts are drawn over the solid ones, and contour lines over everything.
+          mesh.renderOrder = order * 2 + (isGlass ? 1 : 0);
           mesh.frustumCulled = false;
           pivot.add(mesh);
         });

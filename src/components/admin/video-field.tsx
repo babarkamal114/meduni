@@ -4,7 +4,7 @@ import { useId, useRef, useState } from 'react';
 import ReactPlayer from 'react-player';
 import { Button } from '@astryxdesign/core/Button';
 import { AppIcon } from '@/components/dashboard/app-icon';
-import { uploadFile } from './upload-field';
+import { uploadFile } from '@/lib/storage/upload';
 
 const TYPES = ['video/mp4', 'video/webm'];
 
@@ -64,7 +64,7 @@ export function VideoField({ value, onChange, onLength, error }: VideoFieldProps
           />
         </div>
         <p>
-          <span>{value.replace(/^https?:\/\/(www\.)?/, '')}</span>
+          <span>{value.startsWith('/files/') ? 'Stored on Cloudflare. Only learners with access can watch it.' : value.replace(/^https?:\/\/(www\.)?/, '')}</span>
           <Button label="Change video" variant="secondary" size="md" onClick={() => onChange('')} />
         </p>
         {message ? (

@@ -16,6 +16,7 @@ const PAGES = [
   '/anatomy',
   '/anatomy/heart',
   '/anatomy/inner-ear',
+  '/anatomy/eye',
   '/anatomy/lungs',
   '/exam-success',
   '/how-we-teach',

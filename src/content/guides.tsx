@@ -376,7 +376,7 @@ export const GUIDES: Guide[] = [
     next: [
       { href: '/webinars', title: 'Learn ECGs live with a consultant' },
       { href: '/anatomy/heart', title: 'Heart anatomy in 3D' },
-      { href: '/courses', title: 'Free courses and case studies' },
+      { href: '/courses', title: 'Courses and case studies' },
     ],
   },
 ];

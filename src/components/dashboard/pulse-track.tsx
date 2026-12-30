@@ -19,13 +19,15 @@ interface PulseTrackProps {
   currentId?: string;
   /** Draws this lesson's beat in, for the moment it is finished. */
   justDone?: string;
+  /** What to say under the trace until a lesson is pointed at. */
+  caption?: string;
 }
 
 const BEAT = 'M0 30H30l6-5 6 5h6l4 5 7-31 7 38 5-12h6l6-6 6 6H100';
 const FLAT = 'M0 30H100';
 
 /** Course progress as a heart trace. Every finished lesson is a beat, and the line stays flat until then. */
-export function PulseTrack({ groups, currentId, justDone }: PulseTrackProps): React.ReactElement {
+export function PulseTrack({ groups, currentId, justDone, caption }: PulseTrackProps): React.ReactElement {
   const steps = groups.flatMap((group) => group.steps);
   const next = steps.find((step) => !step.done && !step.locked);
   const resting = steps.find((step) => step.id === currentId) ?? next;
@@ -97,7 +99,7 @@ export function PulseTrack({ groups, currentId, justDone }: PulseTrackProps): Re
         ))}
       </div>
       <p className="pulse-caption">
-        <span aria-hidden="true">{say(shown)}</span>
+        <span aria-hidden={caption && shown?.id === resting?.id ? undefined : true}>{caption && shown?.id === resting?.id ? caption : say(shown)}</span>
         <span>
           {done} of {steps.length} finished
         </span>

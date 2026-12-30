@@ -1,15 +1,23 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button } from '@astryxdesign/core/Button';
 import { Dialog } from '@astryxdesign/core/Dialog';
 import { Switch } from '@astryxdesign/core/Switch';
 import { useToast } from '@astryxdesign/core/Toast';
 import { setLive, tellLearners, type AdminKind } from '@/app/admin/actions';
-import { publishCourse } from '@/app/admin/learning/actions';
+import { publishTree } from '@/app/admin/learning/actions';
 import { AppIcon } from '@/components/dashboard/app-icon';
 import { ukDateTime } from '@/lib/utils/uk-time';
+import { saveOpenForm, useUnsaved } from './use-editor';
+
+export interface Issue {
+  text: string;
+  /** Where to go to fix it. */
+  href?: string;
+}
 
 export interface PublishPanelProps {
   kind: AdminKind;
@@ -17,67 +25,90 @@ export interface PublishPanelProps {
   title: string;
   isDraft: boolean;
   viewHref: string;
-  issues: string[];
+  issues: (string | Issue)[];
   announcedAt: string | null;
   emailCount: number;
-  /** Something above it that is still a draft, so publishing this alone shows nothing. */
-  parentDraft?: string;
-  /** For a course: how many modules and lessons inside it are drafts. */
+  /** Titles of the module and course above it that are drafts, so learners cannot reach it yet. */
+  draftsAbove?: string[];
+  /** For a course or module: how many drafts are inside it. */
   draftsInside?: number;
+  /** A module that no course holds, which learners cannot reach. */
+  isLoose?: boolean;
 }
 
-export function PublishPanel({ kind, id, title, isDraft, viewHref, issues, announcedAt, emailCount, parentDraft, draftsInside = 0 }: PublishPanelProps): React.ReactElement {
+type Outcome = { success: true; notice?: string } | { success: false; error: string };
+
+export function PublishPanel({ kind, id, title, isDraft, viewHref, issues, announcedAt, emailCount, draftsAbove = [], draftsInside = 0, isLoose = false }: PublishPanelProps): React.ReactElement {
   const router = useRouter();
   const toast = useToast();
   const [busy, start] = useTransition();
   const [isTelling, setIsTelling] = useState(false);
   const [byEmail, setByEmail] = useState(false);
+  const isUnsaved = useUnsaved();
+  const above = draftsAbove.map((name) => `“${name}”`).join(' and ');
+  const isHidden = draftsAbove.length > 0 || isLoose;
+  const isTree = kind === 'course' || kind === 'module' || kind === 'lesson';
 
-  const change = (live: boolean): void =>
+  /** Saves the open form first, so what goes live is what is on the screen. */
+  const run = (action: () => Promise<Outcome>, done: string, saveFirst = true): void =>
     start(async () => {
-      const result = await setLive(kind, id, live).catch(() => ({ success: false as const, error: 'That did not work. Try again.' }));
+      if (saveFirst && !(await saveOpenForm())) return;
+      const result = await action().catch((): Outcome => ({ success: false, error: 'That did not work. Try again.' }));
       if (!result.success) return void toast({ body: result.error, type: 'error' });
-      toast({ body: live ? 'Published. Learners can see it now.' : 'Moved to drafts. Learners cannot see it now.' });
+      toast({ body: result.notice ?? done });
       router.refresh();
     });
-
-  const publishAll = (): void =>
-    start(async () => {
-      const result = await publishCourse(id).catch(() => ({ success: false as const, error: 'That did not work. Try again.' }));
-      if (!result.success) return void toast({ body: result.error, type: 'error' });
-      toast({ body: ('notice' in result && result.notice) || 'Published' });
-      router.refresh();
-    });
+  const live = isHidden ? 'Published. Learners still cannot reach it.' : 'Published. Learners can see it now.';
+  const publish = isUnsaved ? 'Save and publish' : 'Publish';
 
   return (
     <section className={`adm-publish ${isDraft ? 'is-draft' : ''}`}>
-      <h2>{isDraft ? 'Draft' : 'Live'}</h2>
-      <p>
-        {isDraft ? 'Only admins can see this.' : parentDraft ? `This is ready, but learners will not see it until “${parentDraft}” is published.` : 'Learners can see this now.'}
-      </p>
+      <h2>{isDraft ? 'Draft' : isHidden ? 'Ready, but hidden' : 'Live'}</h2>
+      <p>{isDraft ? 'Only admins can see this.' : isHidden ? 'This is published, but learners cannot reach it yet.' : 'Learners can see this now.'}</p>
+      {draftsAbove.length ? (
+        <p>
+          {above} {draftsAbove.length === 1 ? 'is still a draft' : 'are still drafts'}, which hides everything inside.
+        </p>
+      ) : null}
+      {isLoose ? (
+        <p>
+          It is not in a course. <Link href="/admin/courses">Put it in one</Link> so learners can find it.
+        </p>
+      ) : null}
       {issues.length ? (
         <ul className="adm-issues">
-          {issues.map((issue) => (
-            <li key={issue}>
-              <AppIcon name="warning" size={18} />
-              {issue}
-            </li>
-          ))}
+          {issues.map((issue) => {
+            const { text, href } = typeof issue === 'string' ? { text: issue, href: undefined } : issue;
+            return (
+              <li key={text}>
+                <AppIcon name="warning" size={18} />
+                {href ? <Link href={href}>{text}</Link> : text}
+              </li>
+            );
+          })}
         </ul>
       ) : null}
       {draftsInside ? (
         <p>
-          {draftsInside} {draftsInside === 1 ? 'module or lesson inside is a draft' : 'modules and lessons inside are drafts'}, so learners will not see {draftsInside === 1 ? 'it' : 'them'} yet.
+          {draftsInside} {draftsInside === 1 ? 'draft inside is' : 'drafts inside are'} hidden from learners.
         </p>
       ) : null}
       <div className="mu-actions">
-        {draftsInside ? <Button label="Publish everything" variant="primary" size="md" isLoading={busy} onClick={publishAll} /> : null}
-        {isDraft && draftsInside ? <Button label="Only the course" variant="secondary" size="md" isDisabled={busy} onClick={() => change(true)} /> : isDraft ? <Button label="Publish" variant="primary" size="md" isLoading={busy} onClick={() => change(true)} /> : <Button label="Move to drafts" variant="secondary" size="md" isLoading={busy} onClick={() => change(false)} />}
+        {draftsInside && (kind === 'course' || kind === 'module') ? (
+          <Button label={isDraft ? 'Publish everything' : 'Publish the drafts inside'} variant="primary" size="md" isLoading={busy} onClick={() => run(() => publishTree(kind, id), live)} />
+        ) : isDraft ? (
+          <Button label={publish} variant="primary" size="md" isLoading={busy} onClick={() => run(() => setLive(kind, id, true), live)} />
+        ) : draftsAbove.length && isTree ? (
+          <Button label={`Publish ${draftsAbove.length === 1 ? above : 'both'} too`} variant="primary" size="md" isLoading={busy} onClick={() => run(() => publishTree(kind, id, true), 'Published. Learners can see it now.')} />
+        ) : null}
+        {isDraft ? null : <Button label="Move to drafts" variant="secondary" size="md" isDisabled={busy} onClick={() => run(() => setLive(kind, id, false), 'Moved to drafts. Learners cannot see it now.', false)} />}
+        {isDraft && draftsInside ? <Button label="Leave drafts out" variant="secondary" size="md" isDisabled={busy} onClick={() => run(() => setLive(kind, id, true), live)} /> : null}
         <a className="app-textlink" href={viewHref} target="_blank" rel="noopener">
-          {isDraft ? 'Preview' : 'Open page'}
+          {isDraft || isHidden ? 'Preview' : 'Open page'}
         </a>
       </div>
-      {!isDraft && !parentDraft ? (
+      {isUnsaved && !isDraft ? <p>Save your changes to update what learners see.</p> : null}
+      {!isDraft && !isHidden ? (
         <div className="adm-tell">
           <p>{announcedAt ? `Learners were told about this on ${ukDateTime(announcedAt)}.` : 'Learners have not been told about this.'}</p>
           <Button label={announcedAt ? 'Tell them again' : 'Tell learners'} variant="secondary" size="md" onClick={() => setIsTelling(true)} />

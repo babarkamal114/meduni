@@ -1,9 +1,15 @@
+import { formatTicketNumber } from '@/lib/orders/format';
 import { cache } from 'react';
 import { isBlank } from '@/lib/content/document';
 import { requireAdmin } from '@/lib/auth/requireAdmin';
+import { unfinishedQuestions } from '@/lib/validations/admin';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { looksLikeSpam, SPAM_IN_POSTGRES } from '@/lib/auth/names';
 import { readCourses, type LockMode } from '@/lib/data/courses';
+import { listLockedQuizzes } from '@/lib/data/quiz-guard';
+import { type FinalQuiz, courseCertificatesOf, finalAttemptsOf, listCourseCertificates, readFinalQuizzes } from '@/lib/data/final-quiz';
+import { byPosition } from '@/lib/utils/position';
+import { enrolmentsOf, listEnrolments } from '@/lib/data/enrolments';
 import { getDraftIds } from '@/lib/data/drafts';
 import type { Database } from '@/types/database';
 
@@ -48,8 +54,6 @@ function countBy<T>(rows: T[], key: (row: T) => string): Map<string, number> {
   return counts;
 }
 
-const nameOrder = (a: { sort_order: number; title: string }, b: { sort_order: number; title: string }): number =>
-  a.sort_order - b.sort_order || a.title.localeCompare(b.title);
 
 /* ---------- Webinars ---------- */
 
@@ -145,11 +149,29 @@ export async function listAttendees(webinarId: string): Promise<Attendee[]> {
         userId: ticket.user_id,
         name: person?.full_name?.trim() || 'No name given',
         email: person?.email ?? '',
-        orderId: `MU-${ticket.id.slice(0, 8).toUpperCase()}`,
+        orderId: formatTicketNumber(ticket.id),
         bookedAt: ticket.created_at,
         paymentId: ticket.stripe_payment_intent_id ?? null,
       };
     })
+    .sort((a, b) => b.bookedAt.localeCompare(a.bookedAt));
+}
+
+/** Everyone who has bought a course or been given it, newest first. */
+export async function listCourseLearners(courseId: string): Promise<Attendee[]> {
+  await requireAdmin();
+  const enrolments = await listEnrolments(courseId);
+  const people = await profilesById(enrolments.map((entry) => entry.user_id));
+  return enrolments
+    .map((entry) => ({
+      registrationId: entry.id,
+      userId: entry.user_id,
+      name: people.get(entry.user_id)?.full_name?.trim() || 'No name given',
+      email: people.get(entry.user_id)?.email ?? '',
+      orderId: formatTicketNumber(entry.id),
+      bookedAt: entry.created_at,
+      paymentId: entry.stripe_payment_intent_id,
+    }))
     .sort((a, b) => b.bookedAt.localeCompare(a.bookedAt));
 }
 
@@ -202,6 +224,11 @@ export interface AdminCourse {
   description: string;
   coverUrl: string;
   lockMode: LockMode;
+  /** 0 is free. */
+  pence: number;
+  /** People who have bought it, and people who were given it. */
+  sold: number;
+  given: number;
   isDraft: boolean;
   modules: AdminModule[];
   lessons: number;
@@ -209,6 +236,12 @@ export interface AdminCourse {
   drafts: number;
   started: number;
   finished: number;
+  /** The quiz at the end, or null when there is none yet. */
+  finalQuiz: FinalQuiz | null;
+  /** False until the final quiz migration has been run. */
+  canHaveFinalQuiz: boolean;
+  /** People who have earned the certificate for this course. */
+  certified: number;
   issues: string[];
 }
 
@@ -234,17 +267,19 @@ export const listModules = cache(async (): Promise<AdminModule[]> => {
     if (id) starters.set(id, (starters.get(id) ?? new Set()).add(row.user_id));
   });
 
-  return modules.sort(nameOrder).map((module) => {
+  return modules.sort(byPosition).map((module) => {
     const own = lessons
       .filter((lesson) => lesson.module_id === module.id)
-      .sort(nameOrder)
+      .sort(byPosition)
       .map((lesson): AdminLesson => {
         const isQuiz = lesson.lesson_type === 'quiz';
         const questions = Array.isArray(lesson.quiz_questions) ? lesson.quiz_questions.length : 0;
         const issues: string[] = [];
+        const unfinished = isQuiz ? unfinishedQuestions(lesson.quiz_questions) : 0;
         if (isQuiz && questions === 0) issues.push('No questions yet');
-        if (!isQuiz && isBlank(lesson.body) && !lesson.video_url) issues.push('Empty');
-        if (!isQuiz && lesson.has_video && !lesson.video_url) issues.push('Video link missing');
+        if (unfinished) issues.push(`${unfinished} ${unfinished === 1 ? 'question needs' : 'questions need'} finishing`);
+        if (!isQuiz && isBlank(lesson.body) && !lesson.video_url) issues.push('Nothing in it yet');
+        else if (!isQuiz && lesson.has_video && !lesson.video_url) issues.push('Video link missing');
         return {
           id: lesson.id,
           title: lesson.title,
@@ -280,7 +315,8 @@ export const listModules = cache(async (): Promise<AdminModule[]> => {
 /** Courses with their modules. `courses` is null until the courses migration has been run. */
 export const listCourses = cache(async (): Promise<{ courses: AdminCourse[] | null; loose: AdminModule[] }> => {
   await requireAdmin();
-  const [rows, modules, completions, drafts] = await Promise.all([readCourses(), listModules(), readCompletions(), getDraftIds()]);
+  const [rows, modules, completions, drafts, enrolments, finals, certificates] = await Promise.all([readCourses(), listModules(), readCompletions(), getDraftIds(), listEnrolments(), readFinalQuizzes(), listCourseCertificates()]);
+  const certified = countBy(certificates, (row) => row.course_id);
   if (!rows) return { courses: null, loose: modules };
   const doneBy = new Map<string, string[]>();
   completions.forEach((row) => doneBy.set(row.lesson_id, [...(doneBy.get(row.lesson_id) ?? []), row.user_id]));
@@ -295,6 +331,8 @@ export const listCourses = cache(async (): Promise<{ courses: AdminCourse[] | nu
     else if (live.length === 0) issues.push('No live lessons, so learners would see an empty course');
     const broken = own.filter((module) => !module.isDraft && module.issues.length > 0).length;
     if (broken) issues.push(`${broken} ${broken === 1 ? 'module needs' : 'modules need'} finishing`);
+    const finalQuiz = finals?.get(course.id) ?? null;
+    if (live.length && !finalQuiz?.isLive) issues.push('No final quiz open, so nobody can earn the certificate');
     return {
       id: course.id,
       slug: course.slug,
@@ -302,12 +340,18 @@ export const listCourses = cache(async (): Promise<{ courses: AdminCourse[] | nu
       description: course.description ?? '',
       coverUrl: course.cover_url ?? '',
       lockMode: course.lock_mode,
+      pence: course.price_pence ?? 0,
+      sold: enrolments.filter((entry) => entry.course_id === course.id && entry.stripe_payment_intent_id).length,
+      given: enrolments.filter((entry) => entry.course_id === course.id && !entry.stripe_payment_intent_id).length,
       isDraft: drafts.has(course.id),
       modules: own,
       lessons: lessons.length,
       drafts: own.filter((module) => module.isDraft).length + lessons.filter((lesson) => lesson.isDraft).length,
       started: perLearner.size,
       finished: [...perLearner.values()].filter((count) => count === live.length).length,
+      finalQuiz,
+      canHaveFinalQuiz: finals !== null,
+      certified: certified.get(course.id) ?? 0,
       issues,
     };
   });
@@ -344,7 +388,7 @@ export const listCases = cache(async (): Promise<AdminItem[]> => {
     getDraftIds(),
   ]);
   const stepCount = countBy(steps, (row) => row.case_study_id);
-  return cases.sort(nameOrder).map((item) => {
+  return cases.sort(byPosition).map((item) => {
     const own = attempts.filter((row) => row.case_study_id === item.id);
     const questions = Array.isArray(item.quiz_questions) ? item.quiz_questions.length : 0;
     const count = stepCount.get(item.id) ?? 0;
@@ -375,7 +419,7 @@ export const listMaterials = cache(async (): Promise<AdminItem[]> => {
     readAll<{ user_id: string; content_item_id: string; passed: boolean }>('user_content_quiz_attempts', 'id, user_id, content_item_id, passed'),
     getDraftIds(),
   ]);
-  return items.sort(nameOrder).map((item) => {
+  return items.sort(byPosition).map((item) => {
     const own = attempts.filter((row) => row.content_item_id === item.id);
     const questions = Array.isArray(item.quiz_questions) ? item.quiz_questions.length : 0;
     const type = item.type as 'pdf' | 'video' | 'quiz';
@@ -423,14 +467,19 @@ export async function listPeople({ query = '', role = '', page = 1 }): Promise<{
   const ids = profiles.map((person) => person.id);
   const tally = async (table: string): Promise<Map<string, number>> =>
     ids.length ? countBy(await readAll<{ user_id: string }>(table, 'user_id', 'user_id', (q) => q.in('user_id', ids)), (row) => row.user_id) : new Map();
-  const [tickets, lessons, certificates] = await Promise.all([tally('webinar_registrations'), tally('user_lesson_completions'), tally('user_module_certifications')]);
+  const [tickets, lessons, certificates, courseCertificates] = await Promise.all([
+    tally('webinar_registrations'),
+    tally('user_lesson_completions'),
+    tally('user_module_certifications'),
+    listCourseCertificates(ids).then((rows) => countBy(rows, (row) => row.user_id)),
+  ]);
   return {
     total: count ?? profiles.length,
     people: profiles.map((person) => ({
       ...person,
       tickets: tickets.get(person.id) ?? 0,
       lessons: lessons.get(person.id) ?? 0,
-      certificates: certificates.get(person.id) ?? 0,
+      certificates: (certificates.get(person.id) ?? 0) + (courseCertificates.get(person.id) ?? 0),
     })),
   };
 }
@@ -475,7 +524,12 @@ export async function nextSpam(after: string, size: number): Promise<{ id: strin
 }
 
 export interface PersonDetail {
+  /** Quizzes shut because they left twice. */
+  locked: { quizId: string; title: string; until: string }[];
+  courses: { id: string; title: string; at: string; paid: boolean }[];
   person: Profile;
+  /** Courses they finished and passed. */
+  certificates: { id: string; title: string; at: string }[];
   tickets: { registrationId: string; webinarId: string; title: string; bookedAt: string; paid: boolean }[];
   modules: { id: string; title: string; done: number; total: number; certifiedAt: string | null }[];
   quizzes: { title: string; score: number; passed: boolean; at: string }[];
@@ -510,8 +564,16 @@ export async function getPerson(id: string): Promise<PersonDetail | null> {
     passed: row.passed,
     at: row.completed_at,
   });
+  const [courses, enrolments, locked, finalAttempts, courseCertificates] = await Promise.all([readCourses(), enrolmentsOf(id), listLockedQuizzes(id), finalAttemptsOf(id), courseCertificatesOf(id)]);
+  const courseTitle = (courseId: string): string => courses?.find((course) => course.id === courseId)?.title ?? 'Course';
+  courses?.forEach((course) => titles.set(course.id, `${course.title}: final quiz`));
   return {
     person,
+    certificates: courseCertificates.map((row) => ({ id: row.course_id, title: courseTitle(row.course_id), at: row.certified_at })).sort((a, b) => b.at.localeCompare(a.at)),
+    locked: locked.map((item) => ({ ...item, title: titles.get(item.quizId) ?? 'A quiz that has been deleted' })),
+    courses: enrolments
+      .map((entry) => ({ id: entry.course_id, title: courseTitle(entry.course_id), at: entry.created_at, paid: Boolean(entry.stripe_payment_intent_id) }))
+      .sort((a, b) => b.at.localeCompare(a.at)),
     tickets: tickets
       .map((ticket) => ({
         registrationId: ticket.id,
@@ -532,6 +594,7 @@ export async function getPerson(id: string): Promise<PersonDetail | null> {
       .filter((module) => module.done > 0 || module.certifiedAt),
     quizzes: [
       ...lessonQuizzes.map((row) => quiz(row.lesson_id, row)),
+      ...finalAttempts.map((row) => quiz(row.course_id, row)),
       ...caseQuizzes.map((row) => quiz(row.case_study_id, row)),
       ...contentQuizzes.map((row) => quiz(row.content_item_id, row)),
     ].sort((a, b) => b.at.localeCompare(a.at)),
@@ -566,11 +629,12 @@ export async function getOverview(): Promise<Overview> {
   const weekStart = (index: number): string => new Date(start + index * WEEK).toISOString();
 
   // Sign-ups are counted by the database, because there can be a great many of them.
-  const [people, tickets, lessonsFinished, certificates, newPeople, joinedByWeek, newest, newTickets, webinars] = await Promise.all([
+  const [people, tickets, lessonsFinished, certificates, courseCertificates, newPeople, joinedByWeek, newest, newTickets, webinars] = await Promise.all([
     total('profiles', 'id'),
     total('webinar_registrations', 'id'),
     total('user_lesson_completions'),
     total('user_module_certifications'),
+    total('course_certificates'),
     joined(month),
     Promise.all(Array.from({ length: 12 }, (_, index) => joined(weekStart(index), index < 11 ? weekStart(index + 1) : undefined))),
     db.from('profiles').select('id, email, full_name, created_at').order('created_at', { ascending: false }).limit(60),
@@ -589,7 +653,7 @@ export async function getOverview(): Promise<Overview> {
     tickets,
     newTickets: newTickets.filter((row) => row.created_at >= month).length,
     lessonsFinished,
-    certificates,
+    certificates: certificates + courseCertificates,
     weeks: Array.from({ length: 12 }, (_, index) => ({
       label: new Date(start + index * WEEK).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/London' }),
       people: joinedByWeek[index],

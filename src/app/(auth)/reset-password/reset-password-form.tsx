@@ -28,7 +28,7 @@ export function ResetPasswordForm(): React.ReactElement {
     return (
       <div className="auth-form">
         <p role="status" className="app-notice">
-          If {sentTo} has a MedUni account, a reset link is on its way. Open it in this browser.
+          If {sentTo} has a MedUni account, a reset link is on its way. It works for one hour.
         </p>
         <Button label="Use a different email" variant="secondary" size="lg" width="100%" onClick={() => setSentTo(null)} />
         <p>

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import type { LearnerCourse } from '@/lib/data/learner';
+import { roughTime } from '@/lib/utils/duration';
 import { AppIcon } from './app-icon';
 import { pulseGroups } from './pulse-groups';
 import { SliceMeter } from './slice-meter';
@@ -30,11 +31,13 @@ export function CourseModules({ course }: { course: LearnerCourse }): React.Reac
                 <p>
                   {module.total === 0
                     ? 'Lessons coming soon'
-                    : module.certifiedAt
-                      ? 'Finished, certificate earned'
-                      : isLocked
-                        ? `${module.total} ${module.total === 1 ? 'lesson' : 'lessons'}, locked for now`
-                        : `${module.done} of ${module.total} finished`}
+                    : module.done === module.total
+                      ? 'Finished'
+                      : isLocked && !course.needsBuying
+                        ? `Opens after ${course.modules[index - 1]?.title ?? 'the one before'}`
+                        : module.done
+                          ? `${module.done} of ${module.total} finished`
+                          : `${module.total} ${module.total === 1 ? 'lesson' : 'lessons'}${module.minutes ? `, ${roughTime(module.minutes)}` : ''}`}
                 </p>
               </div>
               <AppIcon name={isLocked ? 'lock' : 'down'} />
@@ -50,7 +53,7 @@ export function CourseModules({ course }: { course: LearnerCourse }): React.Reac
                       <button type="button" onClick={() => setTold(told === lesson.id ? null : lesson.id)} aria-expanded={told === lesson.id}>
                         {lesson.title}
                         <span className="mu-visually-hidden"> (locked)</span>
-                        {told === lesson.id ? <em role="status">Finish “{after.get(lesson.id)}” to open this.</em> : null}
+                        {told === lesson.id ? <em role="status">{course.needsBuying ? 'Buy the course to open this.' : `Finish “${after.get(lesson.id)}” to open this.`}</em> : null}
                       </button>
                     ) : (
                       <Link href={`/dashboard/learning/module/${module.slug}/lesson/${lesson.id}`}>
@@ -58,9 +61,10 @@ export function CourseModules({ course }: { course: LearnerCourse }): React.Reac
                         {lesson.done ? <span className="mu-visually-hidden"> (finished)</span> : null}
                       </Link>
                     )}
+                    {isNext ? <b aria-hidden="true">{course.done ? 'Continue' : 'Start'}</b> : null}
                     <small>
                       <AppIcon name={lesson.isQuiz ? 'quiz' : lesson.isVideo ? 'video' : 'learning'} size={18} />
-                      {lesson.duration && lesson.duration !== 'TBA' ? lesson.duration : lesson.isQuiz ? 'Quiz' : lesson.isVideo ? 'Video' : 'Reading'}
+                      {lesson.duration && lesson.duration !== 'TBA' && !(lesson.isQuiz && lesson.bestScore !== null) ? lesson.duration : lesson.isQuiz && lesson.bestScore !== null ? `Best ${lesson.bestScore}%` : lesson.isQuiz ? 'Quiz' : lesson.isVideo ? 'Video' : 'Reading'}
                     </small>
                   </li>
                 );
@@ -68,11 +72,11 @@ export function CourseModules({ course }: { course: LearnerCourse }): React.Reac
             </ol>
             <p className="course-about">
               {module.certifiedAt ? (
-                <Link className="app-textlink" href={`/dashboard/learning/certificate/${module.slug}`}>
-                  See your certificate
+                <Link className="app-textlink" href={`/dashboard/learning/certificate/${module.id}`}>
+                  See your certificate for this module
                 </Link>
-              ) : module.total > 0 ? (
-                `Finish every lesson${quizzes ? ` and pass ${quizzes === 1 ? 'the quiz' : `all ${quizzes} quizzes`}` : ''} to earn the certificate for this module.`
+              ) : module.total > module.done ? (
+                `Finish every lesson${quizzes ? ` and pass ${quizzes === 1 ? 'the quiz' : `all ${quizzes} quizzes`}` : ''} to complete this module.`
               ) : null}
             </p>
           </details>

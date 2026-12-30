@@ -26,7 +26,7 @@ interface WebinarFormProps {
   children?: React.ReactNode;
 }
 
-type Values = WebinarInput & { makeZoom: boolean };
+type Values = WebinarInput & { makeZoom: boolean; tellHolders: boolean };
 
 function startValues({ webinar, zoomReady, defaultPrice }: WebinarFormProps): Values {
   const amount = Number(webinar?.price.replace(/[£\s]/g, '') || NaN);
@@ -43,6 +43,7 @@ function startValues({ webinar, zoomReady, defaultPrice }: WebinarFormProps): Va
     joinUrl: webinar?.joinUrl ?? '',
     replayUrl: webinar?.replayUrl ?? '',
     makeZoom: zoomReady,
+    tellHolders: true,
   };
 }
 
@@ -51,13 +52,27 @@ export function WebinarForm(props: WebinarFormProps): React.ReactElement {
   const startMeeting = useHostLink();
   const editor = useEditor<Values>({
     initial: startValues(props),
-    save: ({ makeZoom, ...values }) => saveWebinar(webinar?.id ?? null, values, makeZoom),
+    save: ({ makeZoom, tellHolders, ...values }) => saveWebinar(webinar?.id ?? null, values, makeZoom, tellHolders),
     createdHref: webinar ? undefined : (id) => `/admin/webinars/${id}/edit`,
   });
   const { values, set, status } = editor;
   const isZoom = /zoom\.us\/j\//.test(values.joinUrl);
   const lengths = [...new Set([...LENGTHS, values.duration].filter(Boolean))];
   const outcomes = values.outcomes.filter((line) => line.trim());
+  const holders = webinar?.tickets ?? 0;
+  const isMoved = Boolean(values.scheduledAt) && values.scheduledAt.slice(0, 16) !== (webinar?.scheduledAt ? isoToUkLocal(webinar.scheduledAt) : '') && new Date(ukLocalToIso(values.scheduledAt)) > new Date();
+  const hasNewReplay = Boolean(values.replayUrl) && !webinar?.replayUrl;
+  const tell = (about: string): React.ReactElement => (
+    <Switch
+      label={`Email the ${holders === 1 ? 'person' : `${holders} people`} with a ticket`}
+      description={about}
+      labelPosition="start"
+      labelSpacing="spread"
+      width="100%"
+      value={values.tellHolders}
+      onChange={(tellHolders) => set({ tellHolders })}
+    />
+  );
 
   return (
     <>
@@ -92,6 +107,7 @@ export function WebinarForm(props: WebinarFormProps): React.ReactElement {
               onChange={(value) => set({ scheduledAt: value ?? '' })}
               status={status('scheduledAt')}
             />
+            {holders && isMoved ? tell('They get the new date, a calendar file and the choice of a refund.') : null}
             <div className="adm-pair">
               <Selector label="Length" width="100%" options={lengths.map((value) => ({ value, label: formatLength(value) }))} value={values.duration} onChange={(value) => set({ duration: value ?? '1 hour' })} status={status('duration')} />
               <NumberInput label="Price in pounds" min={0} step={0.5} width="100%" hasClear value={values.price} onChange={(price: number | null) => set({ price })} status={status('price')} description="Leave empty if it is not decided" />
@@ -142,6 +158,7 @@ export function WebinarForm(props: WebinarFormProps): React.ReactElement {
               onChange={(replayUrl) => set({ replayUrl, ...(replayUrl && webinar?.stage === 'past' && { status: 'recorded' }) })}
               status={status('replayUrl')}
             />
+            {holders && hasNewReplay ? tell('They get a link to the replay when you save.') : null}
           </section>
 
           {webinar ? (

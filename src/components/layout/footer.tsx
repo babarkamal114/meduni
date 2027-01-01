@@ -23,7 +23,7 @@ export async function Footer(): Promise<React.ReactElement> {
           <h2>Your next patient will not read the textbook</h2>
           <p>{user ? 'Pick up your course where you left it, or join a live case.' : 'Practise on ours first. Case studies are free with an account.'}</p>
           <div className="mu-actions">
-            <LinkButton href={user ? '/dashboard/learning' : '/sign-up'} label={user ? 'Carry on learning' : 'Create a free account'} />
+            <LinkButton href={user ? '/dashboard/learning' : '/sign-up'} label={user ? 'Carry on learning' : 'Free sign up'} />
             <LinkButton href="/webinars" label="See live webinars" variant="secondary" />
           </div>
         </div>

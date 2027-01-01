@@ -132,21 +132,6 @@ async function soldTo(id: string): Promise<string | null> {
   return sold ? `${sold} ${sold === 1 ? 'person has' : 'people have'} paid for this course, so it cannot be deleted. Move it to drafts instead. They keep it, and nobody new can buy it.` : null;
 }
 
-/** Opens a course to someone without payment. */
-export async function giveCourse(courseId: string, email: string): Promise<AdminActionResult> {
-  await requireAdmin();
-  const address = email.trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return { success: false, error: 'Enter a full email address.' };
-  const person = await profileByEmail(address);
-  if (!person) return { success: false, error: 'Nobody has signed up with that email. Ask them to create an account first.' };
-  const { error, isNew } = await enrol(person.id, courseId);
-  if (error) return saveError({ message: error });
-  if (!isNew) return { success: false, error: 'They already have this course.' };
-  after(() => sendCourse(person.id, courseId));
-  refresh();
-  return { success: true };
-}
-
 export async function removeFromCourse(enrolmentId: string): Promise<AdminActionResult> {
   await requireAdmin();
   const { error } = await (createAdminClient() as any).from('course_enrolments').delete().eq('id', enrolmentId);

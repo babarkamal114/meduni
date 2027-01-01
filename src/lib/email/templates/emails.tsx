@@ -148,13 +148,13 @@ export interface PaidFor {
 }
 
 export const ticketEmail = ({ name, finishUrl, session, order, paid, isLate = false }: Newcomer & { session: Session; order: string; paid?: PaidFor | null; isLate?: boolean }): Email => ({
-  subject: `Your ticket: ${session.title}`,
+  subject: paid ? `Your ticket: ${session.title}` : `You are invited: ${session.title}`,
   preview: isLate ? 'Your replay is ready to watch.' : whenOf(session),
   body: (
     <>
-      <Title>{paid ? 'You have a place' : 'We have given you a ticket'}</Title>
+      <Title>{paid ? 'You have a place' : 'You are invited'}</Title>
       <Hello name={name} />
-      <Words>{paid ? 'Thank you for booking. This is your ticket, and your invoice is attached.' : 'You have a free ticket for this session, with nothing to pay.'}</Words>
+      <Words>{paid ? 'Thank you for booking. This is your ticket, and your invoice is attached.' : 'MedUni has given you a free ticket for this session. There is nothing to pay.'}</Words>
       {ticketOf(session, order)}
       {paid ? (
         <Facts
@@ -176,19 +176,21 @@ export const ticketEmail = ({ name, finishUrl, session, order, paid, isLate = fa
         <Words isQuiet>
           Changed your mind? You can cancel within 14 days, or up to 48 hours before the session. <TextLink href={at('/terms#refunds')}>How refunds work</TextLink>.
         </Words>
+      ) : finishUrl ? (
+        <Words isQuiet>Not expecting this? Reply to this email and we will delete your details.</Words>
       ) : null}
     </>
   ),
 });
 
 export const courseEmail = ({ name, finishUrl, course, facts, slug, hasCertificate, paid }: Newcomer & { course: string; facts: string; slug: string; hasCertificate: boolean; paid?: PaidFor | null }): Email => ({
-  subject: `Your course: ${course}`,
+  subject: paid ? `Your course: ${course}` : `You are invited: ${course}`,
   preview: 'It is ready for you to start.',
   body: (
     <>
-      <Title>{paid ? 'The course is yours' : 'We have given you a course'}</Title>
+      <Title>{paid ? 'The course is yours' : 'You are invited'}</Title>
       <Hello name={name} />
-      <Words>{paid ? 'Thank you for buying this course. Your invoice is attached.' : 'You can take this course for free, with nothing to pay.'}</Words>
+      <Words>{paid ? 'Thank you for buying this course. Your invoice is attached.' : 'MedUni has given you this course for free. There is nothing to pay.'}</Words>
       <Facts
         hasTotal={Boolean(paid)}
         rows={[
@@ -209,6 +211,8 @@ export const courseEmail = ({ name, finishUrl, course, facts, slug, hasCertifica
         <Words isQuiet>
           Changed your mind? You can cancel within 14 days. <TextLink href={at('/terms#refunds')}>How refunds work</TextLink>.
         </Words>
+      ) : finishUrl ? (
+        <Words isQuiet>Not expecting this? Reply to this email and we will delete your details.</Words>
       ) : null}
     </>
   ),

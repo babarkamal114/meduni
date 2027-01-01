@@ -8,11 +8,12 @@ export const MADE_FOR = 'made_for_payment';
 
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
-async function makeAccount(email: string, name: string, wantsNews: boolean, paymentId: string): Promise<string> {
+/** Makes an account for someone who has bought something, or been invited to it. They choose a password later. */
+export async function makeAccount(email: string, name: string, wantsNews: boolean, paymentId?: string): Promise<string> {
   const db = createAdminClient();
   // Marked as confirmed so that nobody else can sign up with this address and be let straight in.
   // The site has its own record of whether the email is proven, and that stays empty until it is.
-  const { data, error } = await db.auth.admin.createUser({ email, email_confirm: true, user_metadata: { full_name: name }, app_metadata: { [MADE_FOR]: paymentId } });
+  const { data, error } = await db.auth.admin.createUser({ email, email_confirm: true, user_metadata: { full_name: name }, ...(paymentId && { app_metadata: { [MADE_FOR]: paymentId } }) });
   if (error || !data.user) {
     // The checkout page and Stripe can both get here at once. Whoever lost the race finds the account.
     for (let attempt = 0; attempt < 4; attempt += 1) {

@@ -46,6 +46,11 @@ const SECTIONS: LegalSection[] = [
                 <td>Contract</td>
               </tr>
               <tr>
+                <th scope="row">Your email, if we invite you</th>
+                <td>To send you a free place on a webinar or course. We make an account for it, which you finish by choosing a password. If you do not want it, tell us and we will delete it.</td>
+                <td>Legitimate interests: offering places to people we would like to teach</td>
+              </tr>
+              <tr>
                 <th scope="row">Tickets and payments</th>
                 <td>To give you what you paid for, and to handle refunds. Stripe takes your card details. We see the amount, the date and a payment reference, never your full card number.</td>
                 <td>Contract, and legal obligation for our accounts</td>

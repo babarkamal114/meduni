@@ -31,7 +31,7 @@ export default async function CoursePage({ params }: CoursePageProps): Promise<R
   const isOwned = !course.pence || (user ? (await enrolmentsOf(user.id)).some((entry) => entry.course_id === course.id) : false);
   const lessons = lessonCount(course.modules.flatMap((module) => module.lessons));
   const start = isOwned ? (
-    <LinkButton href={entryHref(coursePath(slug), Boolean(user))} label={user ? 'Open this course' : 'Sign up to start'} />
+    <LinkButton href={entryHref(coursePath(slug), Boolean(user))} label={user ? 'Open this course' : 'Free sign up'} />
   ) : user ? (
     <BuyCourse slug={slug} title={course.title} pence={course.pence} facts={[lessons, ...(course.hasCertificate ? ['A certificate when you pass the final quiz'] : []), 'Pay once, with no subscription']} />
   ) : (

@@ -29,9 +29,9 @@ export const TOPICS: Topic[] = [
     answer: `We send a six-digit code when you sign up and each time you sign in. Look in your spam folder first, as university inboxes can be strict. If it is not there after a few minutes, [sign in](/sign-in) again to get a new one. Only the newest code works.`,
   },
   {
-    question: 'How do I create an account?',
+    question: 'How do I sign up?',
     words: ['account', 'create account', 'sign up', 'signup', 'register', 'registration', 'join meduni'],
-    answer: `[Create a free account](/sign-up) with your name, email and a password. Use your real name, because it goes on your certificates. An account opens every case study and free course, and keeps your tickets and replays in one place.\n\nIf you buy a ticket first, we make the account for you.`,
+    answer: `[Sign up for free](/sign-up) with your name, email and a password. Use your real name, because it goes on your certificates. An account opens every case study and free course, and keeps your tickets and replays in one place.\n\nIf you buy a ticket first, we make the account for you.`,
   },
   {
     question: 'How much do webinars cost?',
@@ -140,7 +140,7 @@ export const PUBLIC_PLACES: Place[] = [
   { href: '/privacy', title: 'Privacy policy', about: 'what we know about you' },
   { href: '/cookies', title: 'Cookies', about: 'what we store' },
   { href: '/sign-in', title: 'Sign in', about: 'for members' },
-  { href: '/sign-up', title: 'Create an account', about: 'free' },
+  { href: '/sign-up', title: 'Free sign up', about: 'free' },
   { href: '/reset-password', title: 'Reset your password', about: 'forgotten password' },
 ];
 

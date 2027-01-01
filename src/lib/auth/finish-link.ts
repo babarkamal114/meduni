@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from 'crypto';
 import { siteConfig } from '@/config/site';
 
 /**
- * The link that lets someone who bought a ticket without an account choose a password. It arrives by
+ * The link that lets someone who bought something, or was invited, without an account choose a password. It arrives by
  * email, so using it also proves the address is theirs. It stops working once the account is ready,
  * or if the email on the account changes.
  */

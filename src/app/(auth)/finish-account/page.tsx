@@ -7,7 +7,7 @@ import { FinishForm } from './finish-form';
 
 export const metadata: Metadata = { title: 'Choose a password', referrer: 'no-referrer' };
 
-/** Reached from the ticket email. Opening it changes nothing, so a mail scanner does no harm. */
+/** Reached from the ticket, course and invite emails. Opening it changes nothing, so a mail scanner does no harm. */
 export default async function FinishAccountPage({ searchParams }: { searchParams: Promise<{ t?: string; next?: string }> }): Promise<React.ReactElement> {
   const { t: token = '', next: wanted } = await searchParams;
   const next = safeRedirectPath(wanted) ?? undefined;
@@ -35,8 +35,8 @@ export default async function FinishAccountPage({ searchParams }: { searchParams
   return (
     <>
       <h1>Choose a password</h1>
-      <p className="mu-lead">Your ticket is waiting. This is the last step{person.name ? `, ${person.name.split(' ')[0]}` : ''}.</p>
-      <FinishForm token={token} email={person.email} next={next} />
+      <p className="mu-lead">Your {next?.startsWith('/dashboard/learning') ? 'course' : 'ticket'} is waiting. This is the last step{person.name ? `, ${person.name.split(' ')[0]}` : ''}.</p>
+      <FinishForm token={token} email={person.email} needsName={!person.name?.trim()} next={next} />
     </>
   );
 }

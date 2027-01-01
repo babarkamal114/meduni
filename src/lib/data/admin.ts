@@ -135,6 +135,8 @@ export interface Attendee {
   orderId: string;
   bookedAt: string;
   paymentId: string | null;
+  /** False for someone who has an account but has never chosen a password or proved their email. */
+  hasJoined: boolean;
 }
 
 export async function listAttendees(webinarId: string): Promise<Attendee[]> {
@@ -152,6 +154,7 @@ export async function listAttendees(webinarId: string): Promise<Attendee[]> {
         orderId: formatTicketNumber(ticket.id),
         bookedAt: ticket.created_at,
         paymentId: ticket.stripe_payment_intent_id ?? null,
+        hasJoined: Boolean(person?.email_verified_at),
       };
     })
     .sort((a, b) => b.bookedAt.localeCompare(a.bookedAt));
@@ -171,6 +174,7 @@ export async function listCourseLearners(courseId: string): Promise<Attendee[]> 
       orderId: formatTicketNumber(entry.id),
       bookedAt: entry.created_at,
       paymentId: entry.stripe_payment_intent_id,
+      hasJoined: Boolean(people.get(entry.user_id)?.email_verified_at),
     }))
     .sort((a, b) => b.bookedAt.localeCompare(a.bookedAt));
 }

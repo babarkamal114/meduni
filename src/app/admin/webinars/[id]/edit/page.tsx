@@ -24,6 +24,7 @@ export default async function EditWebinarPage({ params }: { params: Promise<{ id
     <div className="app-page">
       <PageHead title={title} back={{ href: list, label: 'Webinars' }}>
         <div className="adm-head-actions">
+          <LinkButton href={`/admin/webinars/${id}/attendees#invite`} label="Invite for free" variant="secondary" size="md" />
           <LinkButton href={`/admin/webinars/${id}/attendees`} label={`Attendees (${tickets})`} variant="secondary" size="md" />
           <ItemMenu kind="webinar" id={id} title={title} isDraft={isDraft} viewHref={viewHref} consequence={ticketWarning(tickets)} afterDelete="/admin/webinars" />
         </div>

@@ -134,7 +134,7 @@ export function WebinarDetailContent({
               ) : showAuthCTAs ? (
                 <>
                   <LinkButton href={signInUrl} label="Sign in" />
-                  <LinkButton href={signUpUrl} label="Create a free account" variant="secondary" />
+                  <LinkButton href={signUpUrl} label="Free sign up" variant="secondary" />
                 </>
               ) : null}
               {showBuyTicket || showBuyReplay ? (

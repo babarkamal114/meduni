@@ -102,7 +102,7 @@ export async function Navbar() {
         ) : (
           <>
             <LinkButton href="/sign-in" label="Sign in" variant="ghost" size="md" />
-            <LinkButton href="/sign-up" label="Create account" size="md" />
+            <LinkButton href="/sign-up" label="Free sign up" size="md" />
           </>
         )}
       </div>

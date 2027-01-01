@@ -145,23 +145,6 @@ export async function getHostLink(id: string): Promise<{ url: string } | { error
   }
 }
 
-/** Gives someone a ticket without payment. */
-export async function giveTicket(webinarId: string, email: string): Promise<AdminActionResult> {
-  await requireAdmin();
-  const address = email.trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return { success: false, error: 'Enter a full email address.' };
-  const db = createAdminClient() as any;
-  const { data } = await db.from('profiles').select('id, email').ilike('email', address.replace(/([\\%_])/g, '\\$1')).limit(1);
-  const person = (data as { id: string }[] | null)?.[0];
-  if (!person) return { success: false, error: 'Nobody has signed up with that email. Ask them to create an account first.' };
-  const { error } = await db.from('webinar_registrations').insert({ user_id: person.id, webinar_id: webinarId });
-  if (error?.code === '23505') return { success: false, error: 'They already have a ticket.' };
-  if (error) return saveError(error);
-  after(() => sendTicket(person.id, webinarId));
-  refresh();
-  return { success: true };
-}
-
 export async function removeTicket(registrationId: string): Promise<AdminActionResult> {
   await requireAdmin();
   const { error } = await (createAdminClient() as any).from('webinar_registrations').delete().eq('id', registrationId);

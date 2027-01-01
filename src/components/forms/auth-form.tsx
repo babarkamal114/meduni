@@ -128,14 +128,14 @@ export function AuthForm({ action, mode, redirect }: AuthFormProps): React.React
           <HumanCheck round={round} onToken={setHuman} />
         </>
       ) : null}
-      <Button type="submit" label={signingUp ? 'Create account' : 'Sign in'} variant="primary" size="lg" width="100%" isLoading={isPending} />
+      <Button type="submit" label={signingUp ? 'Free sign up' : 'Sign in'} variant="primary" size="lg" width="100%" isLoading={isPending} />
       {signingUp ? (
         <p className="auth-terms">
-          By creating an account you agree to our <Link href="/terms">terms</Link>. Our <Link href="/privacy">privacy policy</Link> explains how we use your details.
+          By signing up you agree to our <Link href="/terms">terms</Link>. Our <Link href="/privacy">privacy policy</Link> explains how we use your details.
         </p>
       ) : null}
       <p>
-        {signingUp ? 'Already have an account?' : 'New to MedUni?'} <Link href={other}>{signingUp ? 'Sign in' : 'Create a free account'}</Link>
+        {signingUp ? 'Already have an account?' : 'New to MedUni?'} <Link href={other}>{signingUp ? 'Sign in' : 'Free sign up'}</Link>
       </p>
     </form>
   );

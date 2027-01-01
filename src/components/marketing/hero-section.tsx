@@ -19,7 +19,7 @@ export function HeroSection(): React.ReactElement {
         </p>
         <div className="mu-actions">
           <LinkButton href="/webinars" label="Browse webinars" />
-          <LinkButton href="/sign-up" label="Create a free account" variant="secondary" />
+          <LinkButton href="/sign-up" label="Free sign up" variant="secondary" />
         </div>
       </div>
       <div className="mu-hero-model">

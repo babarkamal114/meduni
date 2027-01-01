@@ -40,7 +40,7 @@ export default async function EditCoursePage({ params, searchParams }: { params:
         <Link href={`${page}?tab=details`} aria-current={view === 'details' ? 'page' : undefined}>
           Course details
         </Link>
-        {hasBuyers ? <Link href={`${page}/learners`}>Buyers ({course.sold + course.given})</Link> : null}
+        {hasBuyers ? <Link href={`${page}/learners`}>People ({course.sold + course.given})</Link> : null}
       </nav>
       <div className="adm-editor">
         <div>
@@ -81,6 +81,14 @@ export default async function EditCoursePage({ params, searchParams }: { params:
                 <Link href={`${page}?tab=details#price`}>{priceLabel(course.pence)}</Link>
               </dd>
             </div>
+            {course.pence ? (
+              <div>
+                <dt>Free places</dt>
+                <dd>
+                  <Link href={`${page}/learners#invite`}>Invite people</Link>
+                </dd>
+              </div>
+            ) : null}
             {hasBuyers ? (
               <div>
                 <dt>Sold</dt>

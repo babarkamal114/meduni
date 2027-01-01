@@ -3,31 +3,30 @@
 import { useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Button } from '@astryxdesign/core/Button';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { useToast } from '@astryxdesign/core/Toast';
-import { giveCourse, removeFromCourse } from '@/app/admin/learning/actions';
+import { resendInvite } from '@/app/admin/invite-actions';
+import { removeFromCourse } from '@/app/admin/learning/actions';
 import type { ProductKind } from '@/lib/orders/paths';
-import { giveTicket, removeTicket } from '@/app/admin/webinars/actions';
+import { removeTicket } from '@/app/admin/webinars/actions';
 import { AppIcon } from '@/components/dashboard/app-icon';
 import type { Attendee } from '@/lib/data/admin';
 import { ukDate } from '@/lib/utils/uk-time';
 import { ConfirmDelete } from './confirm-delete';
+import { InviteForm } from './invite-form';
 
 const WORDS = {
-  webinar: { give: 'Give someone a free ticket', button: 'Give ticket', given: 'Ticket given to', empty: 'Nobody has a ticket yet.', number: 'Ticket', date: 'Booked', search: 'Name, email or ticket', thing: 'ticket', loses: 'They lose the live session and the replay.' },
-  course: { give: 'Give someone this course for free', button: 'Give course', given: 'Course given to', empty: 'Nobody has bought this course yet.', number: 'Order', date: 'Date', search: 'Name, email or order', thing: 'place on this course', loses: 'The course closes for them. They keep their progress and certificates.' },
+  webinar: { empty: 'Nobody has a ticket yet.', number: 'Ticket', date: 'Booked', search: 'Name, email or ticket', thing: 'ticket', loses: 'They lose the live session and the replay.' },
+  course: { empty: 'Nobody has this course yet.', number: 'Order', date: 'Date', search: 'Name, email or order', thing: 'place on this course', loses: 'The course closes for them. They keep their progress and certificates.' },
 };
 
 /** The people with a ticket for a webinar, or with a paid course. */
-export function Attendees({ kind = 'webinar', id, attendees }: { kind?: ProductKind; id: string; attendees: Attendee[] }): React.ReactElement {
+export function Attendees({ kind = 'webinar', id, isDraft, attendees }: { kind?: ProductKind; id: string; isDraft: boolean; attendees: Attendee[] }): React.ReactElement {
   const words = WORDS[kind];
   const router = useRouter();
   const toast = useToast();
   const [query, setQuery] = useState('');
-  const [email, setEmail] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [giving, give] = useTransition();
+  const [sending, send] = useTransition();
   const [removing, setRemoving] = useState<Attendee | null>(null);
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -36,24 +35,7 @@ export function Attendees({ kind = 'webinar', id, attendees }: { kind?: ProductK
 
   return (
     <>
-      <form
-        className="adm-give"
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault();
-          setError(null);
-          give(async () => {
-            const result = await (kind === 'course' ? giveCourse : giveTicket)(id, email).catch(() => ({ success: false as const, error: 'That did not work. Try again.' }));
-            if (!result.success) return setError(result.error);
-            toast({ body: `${words.given} ${email.trim()}. We are emailing it to them.` });
-            setEmail('');
-            router.refresh();
-          });
-        }}
-      >
-        <TextInput label={words.give} type="email" placeholder="Their account email" width="320px" value={email} onChange={setEmail} status={error ? { type: 'error', message: error } : undefined} />
-        <Button type="submit" label={words.button} variant="secondary" size="md" isLoading={giving} isDisabled={!email.trim()} />
-      </form>
+      <InviteForm kind={kind} id={id} isDraft={isDraft} />
 
       {attendees.length === 0 ? (
         <p className="app-quiet">{words.empty}</p>
@@ -94,7 +76,23 @@ export function Attendees({ kind = 'webinar', id, attendees }: { kind?: ProductK
                           Paid, see in Stripe
                         </a>
                       ) : (
-                        'No payment recorded'
+                        <>
+                          No payment{person.hasJoined ? '' : ', not joined yet'}
+                          <button
+                            type="button"
+                            className="app-textlink adm-resend"
+                            disabled={sending}
+                            aria-label={`Email the invite to ${person.email} again`}
+                            onClick={() =>
+                              send(async () => {
+                                const { error } = await resendInvite(kind, person.registrationId).catch(() => ({ error: 'That did not work. Try again.' }));
+                                toast(error ? { body: error, type: 'error' } : { body: `Invite sent to ${person.email} again` });
+                              })
+                            }
+                          >
+                            Send invite again
+                          </button>
+                        </>
                       )}
                     </td>
                     <td>

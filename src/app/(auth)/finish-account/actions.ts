@@ -10,10 +10,12 @@ import { sendWelcome } from '@/lib/email/workflows';
 import { tooMany, visitorAddress } from '@/lib/security/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createServerClient } from '@/lib/supabase/server';
-import { newPasswordSchema } from '@/lib/validations/auth';
+import { newPasswordSchema, personNameSchema } from '@/lib/validations/auth';
 
-/** Sets the first password on an account made by a ticket sale, and signs them in. */
-export async function finishAccount(input: { token: string; password: string; next?: string }): Promise<{ error: string }> {
+/** Sets the first password on an account made by a sale or an invite, and signs them in. */
+export async function finishAccount(input: { token: string; password: string; name?: string; next?: string }): Promise<{ error: string; isName?: boolean }> {
+  const name = input.name === undefined ? null : personNameSchema.safeParse(input.name);
+  if (name && !name.success) return { error: name.error.issues[0].message, isName: true };
   const password = newPasswordSchema.safeParse(input.password);
   if (!password.success) return { error: password.error.issues[0].message };
   const wait = await tooMany([['newPassword', await visitorAddress()]]);
@@ -27,6 +29,12 @@ export async function finishAccount(input: { token: string; password: string; ne
     if (!person || !isRightToken(input.token, person)) return { error: 'This link does not work any more. Use the one in your newest email from us.' };
     if (person.isVerified) return { error: 'This account already has a password. Sign in with it, or reset it from the sign-in page.' };
 
+    // Someone who was invited has no name yet. One that is already there is never replaced from here.
+    if (!person.name?.trim()) {
+      if (!name) return { error: 'Refresh this page, then add your name.' };
+      const { error: noName } = await (createAdminClient() as any).from('profiles').update({ full_name: name.data }).eq('id', person.id);
+      if (noName) throw new Error(noName.message);
+    }
     const { error } = await createAdminClient().auth.admin.updateUserById(person.id, { password: password.data, email_confirm: true });
     if (error) return { error: error.message };
     const { error: unsaved } = await markVerified(person.id);

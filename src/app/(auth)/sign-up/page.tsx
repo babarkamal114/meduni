@@ -5,7 +5,7 @@ import { getUser } from '@/lib/auth/getUser';
 import { safeRedirectPath } from '@/lib/auth/safe-redirect';
 import { registerAction } from '../actions/register';
 
-export const metadata: Metadata = { title: 'Create an account' };
+export const metadata: Metadata = { title: 'Free sign up' };
 
 interface SignUpPageProps {
   searchParams: Promise<{ redirect?: string }>;
@@ -17,11 +17,11 @@ export default async function SignUpPage({ searchParams }: SignUpPageProps): Pro
   if (user?.email_verified_at || user?.hasGivenCode) goTo(redirect ?? '/dashboard');
   return (
     <>
-      <h1>Create your account</h1>
+      <h1>Free sign up</h1>
       <p className="mu-lead">
         {redirect?.startsWith('/dashboard/learning')
-          ? 'It is free, and opens every case study and free course.'
-          : 'It is free, and keeps your tickets, replays and progress in one place.'}
+          ? 'Your account opens every case study and free course.'
+          : 'Your account keeps your tickets, replays and progress in one place.'}
       </p>
       <AuthForm action={registerAction} mode="signup" redirect={redirect} />
     </>

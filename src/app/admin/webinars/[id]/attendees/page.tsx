@@ -18,10 +18,10 @@ export default async function AttendeesPage({ params }: { params: Promise<{ id: 
     <div className="app-page">
       <PageHead
         title={`${count.toLocaleString('en-GB')} ${count === 1 ? 'attendee' : 'attendees'}`}
-        text={[webinar.title, webinar.scheduledAt ? ukDateTime(webinar.scheduledAt) : '', count ? `${paid} paid by card` : ''].filter(Boolean).join(', ')}
+        text={[webinar.title, webinar.scheduledAt ? ukDateTime(webinar.scheduledAt) : '', count ? `${paid} paid by card, ${count - paid} free` : ''].filter(Boolean).join(', ')}
         back={{ href: `/admin/webinars/${id}/edit`, label: 'Edit webinar' }}
       />
-      <Attendees id={id} attendees={attendees} />
+      <Attendees id={id} isDraft={webinar.isDraft} attendees={attendees} />
     </div>
   );
 }

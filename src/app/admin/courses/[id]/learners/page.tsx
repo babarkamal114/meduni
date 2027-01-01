@@ -5,7 +5,7 @@ import { PageHead } from '@/components/dashboard/page-head';
 import { getAdminCourse, listCourseLearners } from '@/lib/data/admin';
 import { priceLabel } from '@/lib/orders/paths';
 
-export const metadata: Metadata = { title: 'Buyers' };
+export const metadata: Metadata = { title: 'People on this course' };
 
 export default async function CourseLearnersPage({ params }: { params: Promise<{ id: string }> }): Promise<React.ReactElement> {
   const { id } = await params;
@@ -15,12 +15,12 @@ export default async function CourseLearnersPage({ params }: { params: Promise<{
   return (
     <div className="app-page">
       <PageHead
-        title={`${course.sold.toLocaleString('en-GB')} sold`}
-        text={[course.title, priceLabel(course.pence), course.given ? `${course.given} given for free` : ''].filter(Boolean).join(', ')}
+        title={`${people.length.toLocaleString('en-GB')} ${people.length === 1 ? 'person has' : 'people have'} this course`}
+        text={[course.title, priceLabel(course.pence), people.length ? `${course.sold} paid, ${course.given} free` : ''].filter(Boolean).join(', ')}
         back={{ href: `/admin/courses/${id}`, label: course.title }}
       />
       {course.pence ? null : <p className="app-notice">This course is free now, so anyone with an account can open it. This list is kept as a record.</p>}
-      <Attendees kind="course" id={id} attendees={people} />
+      <Attendees kind="course" id={id} isDraft={course.isDraft} attendees={people} />
     </div>
   );
 }

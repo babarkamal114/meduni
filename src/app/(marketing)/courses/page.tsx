@@ -39,7 +39,7 @@ export default async function CoursesPage(): Promise<React.ReactElement> {
           <LinkButton href="/dashboard/learning" label="Go to my learning" />
         ) : (
           <>
-            <LinkButton href={entryHref('/dashboard/learning', false)} label="Create a free account" />
+            <LinkButton href={entryHref('/dashboard/learning', false)} label="Free sign up" />
             <LinkButton href={`/sign-in?redirect=${encodeURIComponent('/dashboard/learning')}`} label="Sign in" variant="secondary" />
           </>
         )}
@@ -76,7 +76,7 @@ export default async function CoursesPage(): Promise<React.ReactElement> {
                   {course.pence && !owned.has(course.id) ? (
                     <LinkButton href={`/courses/${course.slug}`} label="See the course" name={`See the course: ${course.title}`} />
                   ) : (
-                    <LinkButton href={entryHref(coursePath(course.slug), isSignedIn)} label={isSignedIn ? 'Open this course' : 'Sign up to start'} />
+                    <LinkButton href={entryHref(coursePath(course.slug), isSignedIn)} label={isSignedIn ? 'Open this course' : 'Free sign up'} />
                   )}
                 </div>
                 <Syllabus course={course} />

@@ -110,7 +110,7 @@ export function MobileMenu({
                 onClick={close}
                 className="px-6 py-3 bg-[#0b7a71] text-white font-semibold text-center rounded-full"
               >
-                Create account
+                Free sign up
               </Link>
             </>
           )}
